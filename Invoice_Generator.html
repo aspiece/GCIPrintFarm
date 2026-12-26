@@ -185,6 +185,7 @@
         <div class="invoice-review-grid">
           <section class="card" aria-labelledby="email-heading">
             <h3 class="invoice-section-heading" id="email-heading">Invoice email</h3>
+            <p class="invoice-note" id="ccSummary" style="overflow-wrap:anywhere"></p>
             <div class="form-group">
               <label class="form-label" for="subjectBox">Subject</label>
               <textarea class="form-input" id="subjectBox" readonly rows="2"></textarea>
@@ -199,7 +200,7 @@
               <button type="button" class="btn btn--secondary" onclick="copySubject()">Copy Subject</button>
               <button type="button" class="btn btn--secondary" onclick="copyInvoice()">Copy Email</button>
             </div>
-            <p class="invoice-note">Opens your configured email app with the recipient, subject and invoice filled in. Review the sender and details, then send from your school account. If your device does not open the draft correctly, use the copy buttons.</p>
+            <p class="invoice-note">Opens your configured email app with the recipient, CC, subject and invoice filled in. Review the sender and details, then send from your school account. If your device does not open the draft correctly, use the copy buttons.</p>
           </section>
           <section class="card payment-handoff" aria-labelledby="payment-heading">
             <h3 id="payment-heading" class="invoice-section-heading">Pay through eFunds</h3>
@@ -276,8 +277,10 @@
         'use strict';
         // Only this confirmed school-owned eFunds destination. Never include payer data or amounts in its URL.
         const PAYMENT_URL = 'https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item';
+        const INVOICE_CC = ["aspiece@geneseeisd.org","bpuro@geneseeisd.org","kmitchell@geneseeisd.org","cjones@geneseeisd.org","dcascarelli@geneseeisd.org"];
         const byId = id => document.getElementById(id);
         let generated = false;
+        byId('ccSummary').textContent = 'CC: ' + INVOICE_CC.join(', ');
 
         // Match the school-owned test ledger: round each charge to cents, then tax the rounded material line.
         function invoicePricing(hours, grams, quantity, design, exempt) {
@@ -352,7 +355,8 @@
             const to = encodeURIComponent(recipient).replace(/%40/g, '@');
             const safeSubject = subject.replace(/[\r\n]+/g, ' ');
             const normalizedBody = body.replace(/\r\n|\r|\n/g, '\r\n');
-            return 'mailto:' + to + '?subject=' + encodeURIComponent(safeSubject) + '&body=' + encodeURIComponent(normalizedBody);
+            const cc = INVOICE_CC.map(address => encodeURIComponent(address).replace(/%40/g, '@')).join(',');
+            return 'mailto:' + to + '?cc=' + cc + '&subject=' + encodeURIComponent(safeSubject) + '&body=' + encodeURIComponent(normalizedBody);
         }
 
         function generateInvoice() {
