@@ -1,0 +1,32 @@
+name: Staged invoice handoff browser test
+on:
+  push:
+    branches: [efunds-invoice-handoff]
+    paths:
+      - '.github/workflows/staged-efunds-test.yml'
+      - 'Invoice_Generator.html'
+      - 'tests/invoice-payment*.cjs'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/invoice-payment.test.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          mkdir -p visual-check
+          SCREENSHOT_DIR="$PWD/visual-check" node tests/invoice-payment.browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-invoice-visual-check
+          path: visual-check/
+          if-no-files-found: ignore
+          retention-days: 3
