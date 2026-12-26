@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const code=fs.readFileSync(path.join(__dirname,'../apps-script/unpaid-order-picker/Code.gs'),'utf8');
+let props={APP_MODE:'TEST',OPERATOR_ROLES_JSON:JSON.stringify({'teacher@example.invalid':'staff','student@example.invalid':'operator'})},actor='',opens=0,reads=[],broken=false;
+const pairs=[['PF-26-001','Paid'],['PF-26-002','Complete'],['PF-26-003','Submitted'],['PF-26-004','PAID '],['PF-26-005',''],['PF-26-006','Paid'],['PF-26-006','Waiting'],['PF-26-007','Needs Revision']];
+const projects=pairs.map((p,i)=>['Type '+i,'Project '+i]);
+const mock={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},Session:{getActiveUser:()=>({getEmail:()=>actor}),getEffectiveUser:()=>({getEmail:()=> 'teacher@example.invalid'})},Sheets:{Spreadsheets:{Values:{batchGet:(id,opts)=>{opens++;assert.equal(id,'TEST-SHEET');reads.push(opts.ranges);return {valueRanges:[{values:[['Job ID',broken?'Other':'Status'],...pairs]},{values:[['Project Type','Project Name'],...projects]}]}}}}},HtmlService:{createTemplateFromFile:n=>({pilotMode:null,evaluate(){return{title:null,setTitle(t){this.title=t;return this},pilotMode:this.pilotMode}}}),createHtmlOutput:html=>({html})}};
+const ctx=vm.createContext(mock);vm.runInContext(code,ctx);const run=s=>vm.runInContext(s,ctx);
+assert.throws(()=>run('listUnpaidOrders()'),/Access denied/);assert.equal(opens,0);assert.ok(run('doGet()').html.includes('Access unavailable'));
+actor='outsider@example.invalid';assert.throws(()=>run('listUnpaidOrders()'),/Access denied/);assert.equal(opens,0);
+actor='student@example.invalid';let demo=run('listUnpaidOrders()');assert.equal(demo.jobs.length,3);assert.equal(demo.ambiguousIds,1);assert.equal(opens,0);assert.equal(demo.jobs.some(x=>x.status==='Paid'),false);
+props.APP_MODE='LIVE';props.ORDER_SHEET_ID='TEST-SHEET';let result=run('listUnpaidOrders()');assert.equal(JSON.stringify(result.jobs.map(x=>x.id)),JSON.stringify(['PF-26-007','PF-26-005','PF-26-003','PF-26-002']));assert.equal(result.ambiguousIds,1);assert.equal(result.jobs.find(x=>x.id==='PF-26-005').status,'Not marked paid');assert.equal(JSON.stringify(reads),JSON.stringify([['Submissions!B1:C','Submissions!I1:J']]));assert.ok(result.jobs.every(x=>Object.keys(x).sort().join(',')==='id,project,status'));
+actor='teacher@example.invalid';assert.equal(run('listUnpaidOrders()').jobs.length,4);broken=true;assert.throws(()=>run('listUnpaidOrders()'),/Unexpected order sheet headers/);broken=false;
+const completed=opens;actor='';assert.throws(()=>run('listUnpaidOrders()'),/Access denied/);assert.equal(opens,completed);
+actor='student@example.invalid';props.OPERATOR_ROLES_JSON='{}';assert.throws(()=>run('listUnpaidOrders()'),/Access denied/);assert.equal(opens,completed);
+console.log('Unpaid order server: paid filter, blanks, duplicates, minimal column reads, staff/student access, anonymous/unlisted/revoked denial, header drift and test isolation passed.');
