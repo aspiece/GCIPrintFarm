@@ -84,7 +84,7 @@
         <li><a href="https://print.geneseelearninglab.com/training/" class="nav-link">Training</a></li>
         <li><a href="https://print.geneseelearninglab.com/print-farm.html" class="nav-link">Print Farm</a></li>
         <li><a href="https://print.geneseelearninglab.com/requests.html" class="nav-link">Request a Print</a></li>
-        <li><a href="https://print.geneseelearninglab.com/queue.html" class="nav-link">Print Queue</a></li>
+        <li><a href="https://print.geneseelearninglab.com/Invoice_Generator.html" class="nav-link">Invoices &amp; Payments</a></li>
         <li><a href="https://print.geneseelearninglab.com/resources.html" class="nav-link">Resources</a></li>
         <li><a href="https://print.geneseelearninglab.com/projects.html" class="nav-link">Projects</a></li>
         <li><a href="https://print.geneseelearninglab.com/instructor.html" class="nav-link">Instructor</a></li>
@@ -111,7 +111,7 @@
             <p class="invoice-required">Fields marked * are required.</p>
             <p class="invoice-required">Preparing this invoice as <strong id="operator-email"><?= operatorEmail ?></strong>. Send from your school email account and keep every required CC.</p>
             <div class="form-section">
-              <h3 class="form-section-title">Choose an order not marked Paid (optional)</h3>
+              <h3 class="form-section-title">Choose an unpaid order (optional)</h3>
               <div class="form-group">
                 <label class="form-label" for="queueOrder">Unpaid orders</label>
                 <div class="invoice-queue-row">
@@ -120,7 +120,7 @@
                 </div>
                 <button type="button" class="btn btn--primary invoice-primary mt-3" id="loadQueueOrder" disabled>Use selected order</button>
                 <p class="form-help" id="queueOrderStatus" role="status" aria-live="polite">Checking the order sheet. You can enter a ticket manually at any time.</p>
-                <p class="form-help">Only ticket number and project description are filled in. Print and pickup status do not determine eligibility. Orders already marked Paid are excluded.</p>
+                <p class="form-help">Ticket, project description and recorded quantity are filled in. Paid or cancelled orders are excluded. Confirm the details before generating an invoice.</p>
               </div>
             </div>
             <div class="form-section">
@@ -282,7 +282,7 @@
           <ul class="footer-links">
             <li><a href="https://print.geneseelearninglab.com/print-farm.html">Print Farm</a></li>
             <li><a href="https://print.geneseelearninglab.com/requests.html">Submit a Request</a></li>
-            <li><a href="https://print.geneseelearninglab.com/queue.html">Print Queue</a></li>
+            <li><a href="https://print.geneseelearninglab.com/Invoice_Generator.html">Invoices &amp; Payments</a></li>
             <li><a href="https://print.geneseelearninglab.com/resources.html">Resources</a></li>
             <li><a href="https://print.geneseelearninglab.com/training/glossary.html">Glossary</a></li>
           </ul>
@@ -405,7 +405,7 @@
                 if(!result||!Array.isArray(result.jobs)){failed();return;}
                 const jobs=result.jobs;
                 const warning=result.ambiguousIds?' Duplicate ticket IDs require manual review and are excluded.':'';
-                displayQueueOptions(jobs,jobs.length?'Select an unpaid order to start an invoice.'+warning:'No orders not marked Paid were found.'+warning,jobs.length?'Select an order':'No unpaid orders');
+                displayQueueOptions(jobs,jobs.length?'Select an unpaid order to start an invoice.'+warning:'No unpaid, active orders were found.'+warning,jobs.length?'Select an order':'No unpaid orders');
                 byId('refreshQueue').disabled=false;
             }).withFailureHandler(failed).listUnpaidOrders();
         }
@@ -417,7 +417,7 @@
                 byId('designFee').checked||byId('taxExempt').checked;
             if(filled&&!confirm('Start a new invoice for '+job.id+'? This clears the current client, print details and invoice preview.')) return;
             for(const id of ['clientName','clientEmail','notes','printTime','filamentGrams'])byId(id).value='';
-            byId('quantity').value='1';byId('designFee').checked=false;byId('taxExempt').checked=false;
+            byId('quantity').value=Number.isInteger(job.quantity)&&job.quantity>0?String(job.quantity):'1';byId('designFee').checked=false;byId('taxExempt').checked=false;
             byId('ticketNumber').value=job.id;byId('printDescription').value=job.project;
             calculateTotal();
             byId('queueOrderStatus').textContent='Loaded '+job.id+'. Enter the customer name, email and actual print details; confirm quantity.';
@@ -427,7 +427,7 @@
         byId('queueOrder').addEventListener('change',event=>{event.stopPropagation();byId('loadQueueOrder').disabled=!availableQueueJobs.has(byId('queueOrder').value);});
         byId('refreshQueue').addEventListener('click',refreshInvoiceQueue);
         byId('loadQueueOrder').addEventListener('click',useQueueOrder);
-        // Manual entry remains available even when the public endpoint is unavailable.
+        // Manual entry remains available even when the order service is unavailable.
         if(OPERATOR_TEST) {
             const banner=document.createElement('p');banner.className='invoice-note';banner.textContent='TEST ONLY: fictional records; no email or payment actions.';
             byId('details-heading').after(banner); byId('emailCompose').hidden=true;byId('paymentLink').hidden=true;byId('paymentLink').removeAttribute('href');
