@@ -23,7 +23,9 @@ function config_() {
   let customerOperators=[];
   try { const raw=JSON.parse(p.getProperty('CUSTOMER_AUTOFILL_OPERATORS_JSON')||'[]'); if(Array.isArray(raw))customerOperators=raw.filter(x=>typeof x==='string').map(x=>x.trim().toLowerCase()); }catch(e){ /* Fail closed for customer details. */ }
   const customerPolicy=p.getProperty('CUSTOMER_AUTOFILL_POLICY')==='DOMAIN'?'DOMAIN':'ALLOWLIST';
-  return {mode,roles,domain,policy,customerOperators,customerPolicy,id:p.getProperty('ORDER_SHEET_ID')||''};
+  let verifiers=[];
+  try{const v=JSON.parse(p.getProperty('PAYMENT_VERIFIER_EMAILS_JSON')||'[]');if(Array.isArray(v))verifiers=v.filter(x=>typeof x==='string').map(x=>x.trim().toLowerCase());}catch(e){}
+  return {mode,roles,domain,policy,customerOperators,customerPolicy,id:p.getProperty('ORDER_SHEET_ID')||'',editPolicy:p.getProperty('ORDER_EDIT_POLICY'),auditId:p.getProperty('ORDER_AUDIT_SHEET_ID')||'',verifiers,admin:p.getProperty('AUDIT_ADMIN_EMAIL')||''};
 }
 function requireOperator_(c) {
   // Never use getEffectiveUser(): an owner-executed app would treat visitors as its owner.
@@ -132,4 +134,136 @@ function getOrderCustomer(ticket){
   const quantity=structured||legacy;
   const message=name&&email?'Order details loaded. Confirm before sending.':'Some customer details are missing or ambiguous. Confirm them before sending.';
   return {allowed:true,name,email,quantity,message};
+}
+
+const EDIT_STAGES=['Order received','Needs follow-up','Ready to invoice','Invoice draft prepared','Invoice sent','Paid','Cancelled'];
+const AUDIT_TAB='Events';
+const AUDIT_HEADERS=['Timestamp UTC','Event ID','Event','Ticket','Operator school email','Previous status','New status','Changed fields','Invoice/verified amount USD','Payment receipt reference','Outcome'];
+function authorizeEdit_(c){
+ const actor=requireOperator_(c);
+ if(c.editPolicy!=='DOMAIN')throw Error('Dashboard editing is not enabled.');
+ return {email:actor.email,canPay:c.verifiers.includes(actor.email)};
+}
+function checkedTicket_(value){
+ const id=String(value||'').trim().toUpperCase();if(!/^PF-\d{2}-\d{3,9}$/.test(id))throw Error('Select a valid ticket.');return id;
+}
+function editRead_(c,id){
+ if(c.mode==='TEST'){
+   if(id!=='PF-99-002')throw Error('Fictional ticket not editable.');
+   return {row:2,id,status:'Order received',firstName:'Sample',lastName:'Customer',email:'sample@example.invalid',legacyEmail:'',emailConflict:false,project:'Fictional job',quantity:2,legacyQuantity:null,requestType:'staff'};
+ }
+ if(!c.id)throw Error('Order source is not configured.');
+ const lookup=Sheets.Spreadsheets.Values.batchGet(c.id,{ranges:['Submissions!B1:C','Submissions!D1:F1','Submissions!J1:J1','Submissions!N1:N1','Submissions!S1:S1','Submissions!U1:U1','Submissions!P1:P1'],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ const r=lookup.valueRanges||[],v=i=>r[i]?.values?.[0]||[];
+ if(r.length!==7||v(0).join('|')!=='Job ID|Status'||v(1).join('|')!=='Request Type|First Name|Last Name'||v(2)[0]!=='Project Name'||String(v(3)[0]).toLowerCase()!=='email'||String(v(4)[0]).toLowerCase()!=='email'||v(5)[0]!=='Quantity'||v(6)[0]!=='Notes')throw Error('Order sheet headers changed. Contact the administrator.');
+ const rows=r[0].values||[];
+ if(rows.length>10001)throw Error('Order sheet scan limit exceeded.');
+ const found=[];for(let i=1;i<rows.length;i++)if(String(rows[i]?.[0]||'').trim().toUpperCase()===id)found.push(i+1);
+ if(found.length!==1)throw Error('Ticket missing or duplicated. Review it in Order Management.');
+ const row=found[0];const short=['B','J','N','S','U','P'].map((col,i)=>'Submissions!'+col+row+':'+(i===0?'F':col)+row);
+ const selected=Sheets.Spreadsheets.Values.batchGet(c.id,{ranges:short,majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+ const cells=selected.valueRanges||[],val=i=>cells[i]?.values?.[0]||[];
+ const head=val(0),status=String(head[1]||'').trim();
+ if(cells.length!==6||String(head[0]||'').trim().toUpperCase()!==id||!EDIT_STAGES.includes(status)||['Paid','Cancelled'].includes(status)||!['staff','student'].includes(String(head[2]||'').toLowerCase()))throw Error('This ticket is not in an editable order state. Review it in Order Management.');
+ const str=x=>String(x??'').trim();
+ const primary=str(val(2)[0]),legacyEmail=str(val(3)[0]);
+ const emailConflict=!!(primary&&legacyEmail&&primary.toLowerCase()!==legacyEmail.toLowerCase());
+ const qty=str(val(4)[0]),quantity=/^\d+$/.test(qty)&&Number(qty)>=1&&Number(qty)<=1000?Number(qty):null;
+ const lines=str(val(5)[0]).split(/\r?\n/).map(z=>z.match(/^\s*Quantity:\s*(\d+)\s*$/i)).filter(Boolean);
+ const legacyQuantity=lines.length===1&&Number(lines[0][1])>=1&&Number(lines[0][1])<=1000?Number(lines[0][1]):null;
+ return {row,id,status,requestType:str(head[2]),firstName:str(head[3]),lastName:str(head[4]),project:str(val(1)[0]),email:primary,legacyEmail,emailConflict,quantity,legacyQuantity};
+}
+function revision_(record){
+ return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify(record)));
+}
+function editView_(record,actor){
+ return {id:record.id,status:record.status,firstName:record.firstName,lastName:record.lastName,email:record.emailConflict?'':record.email||record.legacyEmail,project:record.project,quantity:record.quantity??record.legacyQuantity,emailConflict:record.emailConflict,canPay:actor.canPay,revision:revision_(record)};
+}
+function getOrderEditModel(ticket){
+ const c=config_(),actor=authorizeEdit_(c),id=checkedTicket_(ticket);
+ return editView_(editRead_(c,id),actor);
+}
+function safeTextEdit_(v,max,key){
+ if(typeof v!=='string'||!v.trim()||v.trim().length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('Enter a valid '+key+'.');
+ return v.trim();
+}
+function moneyEdit_(value){
+ if(typeof value!=='number'||!Number.isFinite(value)||value<=0||value>100000||Math.abs(value*100-Math.round(value*100))>1e-7)throw Error('Enter a positive amount with no more than two decimals.');
+ return Math.round(value*100)/100;
+}
+function editPlan_(record,actor,patch){
+ if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Invalid changes.');
+ const allows=['firstName','lastName','email','project','quantity','status','amount','receipt','confirmSent','confirmPaid','confirmCancelled'];
+ if(Object.keys(patch).some(x=>!allows.includes(x)))throw Error('Unknown order field.');
+ const own=k=>Object.prototype.hasOwnProperty.call(patch,k),changes=[];
+ const add=(col,value,label)=>changes.push({col,value,label});
+ const fields=[['firstName','E',100],['lastName','F',100],['project','J',500]];
+ fields.forEach(([k,col,max])=>{if(own(k)&&patch[k]!==record[k])add(col,safeTextEdit_(patch[k],max,k),k);});
+ if(own('email')){
+  const email=safeTextEdit_(patch.email,254,'email');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/[,;]/.test(email))throw Error('Enter one valid customer email address.');
+  if(email!==record.email||record.emailConflict){if(email!==record.email)add('N',email,'email');if(record.legacyEmail&&record.legacyEmail!==email)add('S',email,'legacy email corrected');}
+ }
+ if(own('quantity')){
+  if(!Number.isInteger(patch.quantity)||patch.quantity<1||patch.quantity>1000)throw Error('Quantity must be a whole number from 1 to 1000.');
+  if(patch.quantity!==record.quantity)add('U',patch.quantity,'quantity');
+ }
+ const status=own('status')?patch.status:record.status;
+ if(!EDIT_STAGES.includes(status))throw Error('Invalid order status.');
+ let amount='',receipt='';
+ if(status!==record.status){
+   if(status==='Invoice sent'){
+      if(patch.confirmSent!==true)throw Error('Confirm the invoice was actually sent.');
+      amount=moneyEdit_(patch.amount);
+   }
+   if(status==='Paid'){
+      if(!actor.canPay)throw Error('Only a designated staff payment verifier may mark Paid.');
+      if(patch.confirmPaid!==true)throw Error('Confirm you matched the eFunds receipt to this ticket.');
+      amount=moneyEdit_(patch.amount);receipt=safeTextEdit_(patch.receipt,120,'payment receipt reference');
+   }
+   if(status==='Cancelled'&&patch.confirmCancelled!==true)throw Error('Confirm cancellation.');
+   add('C',status,'status');
+ }
+ if(!changes.length)throw Error('No changes to save.');
+ return {changes,status,amount,receipt};
+}
+function auditHeaderCheck_(c){
+ if(!c.auditId||c.auditId===c.id)throw Error('Private audit log is not configured. Changes are disabled.');
+ const header=Sheets.Spreadsheets.Values.get(c.auditId,AUDIT_TAB+'!A1:K1').values?.[0]||[];
+ if(JSON.stringify(header)!==JSON.stringify(AUDIT_HEADERS))throw Error('Private audit log is unavailable. Changes are disabled.');
+}
+function auditEvent_(c,record,actor,plan,eventId,event,outcome){
+ const row=[new Date().toISOString(),eventId,event,record.id,actor.email,record.status,plan.status,plan.changes.map(x=>x.label).join(', '),plan.amount,plan.receipt,outcome];
+ return Sheets.Spreadsheets.Values.append({values:[row]},c.auditId,AUDIT_TAB+'!A:K',{valueInputOption:'RAW',insertDataOption:'INSERT_ROWS'});
+}
+function saveOrderEdit(ticket,revision,patch){
+ const c=config_(),actor=authorizeEdit_(c),id=checkedTicket_(ticket);
+ const lock=LockService.getScriptLock();lock.waitLock(15000);
+ try{
+  const record=editRead_(c,id);
+  if(typeof revision!=='string'||revision!==revision_(record))throw Error('Order changed. Reopen it and confirm the current details.');
+  const plan=editPlan_(record,actor,patch);
+  if(c.mode==='TEST')return {saved:true,testOnly:true,message:'Synthetic edit validated. No sheet or audit log was changed.'};
+  auditHeaderCheck_(c);const eventId=Utilities.getUuid();
+  // Write intent first. If logging is unavailable, do not modify the order.
+  auditEvent_(c,record,actor,plan,eventId,'Edit requested','Pending');
+  try{
+   const data=plan.changes.map(x=>({range:'Submissions!'+x.col+record.row,values:[[x.value]]}));
+   Sheets.Spreadsheets.Values.batchUpdate({valueInputOption:'RAW',data},c.id);
+  }catch(e){try{auditEvent_(c,record,actor,plan,eventId,'Edit failed','Manual review');}catch(_){}throw Error('Order update did not confirm success. Refresh before retrying.');}
+  try{auditEvent_(c,record,actor,plan,eventId,'Edit applied','Saved');}
+  catch(e){return {saved:true,message:'Order was saved. The final audit entry needs administrator review; do not retry.'};}
+  return {saved:true,message:'Order updated in the school sheet.'};
+ }finally{lock.releaseLock();}
+}
+/** Run once from the owner editor; creates a separate private audit file, never in the shared order workbook. */
+function initializeOrderAudit(){
+ const c=config_(),actor=requireOperator_(c);
+ if(!c.admin||actor.email!==c.admin||c.mode!=='LIVE')throw Error('Audit initialization is reserved for the school account owner.');
+ if(c.auditId)throw Error('Audit log already configured.');
+ const result=Sheets.Spreadsheets.create({properties:{title:'GCI Print Lab | Private Invoice History'},sheets:[{properties:{title:AUDIT_TAB,gridProperties:{rowCount:1000,columnCount:AUDIT_HEADERS.length,frozenRowCount:1}}}]});
+ if(!result.spreadsheetId)throw Error('Audit file creation failed.');
+ Sheets.Spreadsheets.Values.update({values:[AUDIT_HEADERS]},result.spreadsheetId,AUDIT_TAB+'!A1:K1',{valueInputOption:'RAW'});
+ PropertiesService.getScriptProperties().setProperty('ORDER_AUDIT_SHEET_ID',result.spreadsheetId);
+ console.log('Private audit file created. Verify Drive sharing before deploying dashboard edits.');
 }
