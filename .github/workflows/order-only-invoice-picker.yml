@@ -11,6 +11,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/unpaid-orders.test.cjs
+      - run: node tests/customer-autofill.test.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/unpaid-order-picker.browser.cjs
