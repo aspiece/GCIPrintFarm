@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const code=fs.readFileSync(path.join(__dirname,'../apps-script/unpaid-order-picker/Code.gs'),'utf8');
 let props={APP_MODE:'LIVE',SCHOOL_DOMAIN:'example.invalid',ACCESS_POLICY:'DOMAIN',ORDER_SHEET_ID:'TEST-SHEET',CUSTOMER_AUTOFILL_OPERATORS_JSON:JSON.stringify(['authorized@example.invalid'])};
 let actor='other@example.invalid',calls=[],pairs=[['Job ID','Status'],['PF-99-001','Order received'],['PF-99-002','Paid'],['PF-99-003','Cancelled'],['PF-99-004','Order received'],['PF-99-004','Needs follow-up']];
-let selected=['PF-99-001','Order received','staff','Fake','Customer'],n='test@example.invalid',s='',notes='Quantity: 4\\nInternal note',quantity='',badHeader=false;
+let selected=['PF-99-001','Order received','staff','Fake','Customer'],n='test@example.invalid',s='',notes='Quantity: 4\nInternal note',quantity='',badHeader=false;
 const mock={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},Session:{getActiveUser:()=>({getEmail:()=>actor})},Sheets:{Spreadsheets:{Values:{batchGet:(id,o)=>{
  assert.equal(id,'TEST-SHEET');calls.push(o.ranges);
  if(o.ranges[0]==='Submissions!B1:C')return {valueRanges:[{values:pairs},{values:[[badHeader?'Wrong':'Request Type','First Name','Last Name']]},{values:[['email']]},{values:[['Email']]},{values:[['Notes']]},{values:[['Quantity']]}]};
