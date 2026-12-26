@@ -3,59 +3,32 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Create a GCI 3D Print Lab invoice, review itemized charges and prepare payment instructions." />
+  <meta name="description" content="School sign-in for GCI Print Lab invoicing and public customer payment access." />
   <title>Invoice Generator | GCI 3D Print Lab</title>
   <link rel="stylesheet" href="theme.css" />
   <script src="site.js" defer></script>
   <style>
     .invoice-hero { padding: var(--space-10) 0; }
     .invoice-hero .hero__subtitle { margin-bottom: 0; }
-    .invoice-hero .hero__title { margin-bottom: var(--space-3); }
-    .invoice-stage { padding: var(--space-10) 0 var(--space-12); }
-    .invoice-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: var(--space-6); align-items: start; }
-    .invoice-layout > *, .invoice-review-grid > * { min-width: 0; }
-    .invoice-summary { position: sticky; top: calc(var(--nav-height) + var(--space-4)); }
-    .invoice-section-heading { font-size: var(--text-xl); font-weight: var(--font-bold); margin-bottom: var(--space-4); }
-    .invoice-kicker { color: var(--color-link); font-size: var(--text-xs); font-weight: var(--font-semi); letter-spacing: .07em; text-transform: uppercase; margin-bottom: var(--space-2); }
-    .invoice-required { font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-5); }
-    .invoice-total-row { margin-top: var(--space-3); padding: var(--space-4) 0 var(--space-2); display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); border-top: 1px solid var(--color-border-strong); }
-    .invoice-total-row strong { font-size: clamp(1.45rem,3vw,2rem); color: var(--color-link); overflow-wrap: anywhere; text-align: right; }
-    .invoice-total-row span { color: var(--color-text); font-weight: var(--font-semi); font-size: var(--text-sm); }
-    .invoice-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
-    .invoice-actions .btn { flex: 1; white-space: normal; min-width: 0; line-height: 1.35; }
-        .invoice-actions .invoice-compose { flex-basis: 100%; }
-        .payment-qr { margin: var(--space-5) 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); text-align: center; }
-        .payment-qr img { display: block; width: 212px; max-width: 100%; height: auto; margin: 0 auto var(--space-3); background: #fff; image-rendering: pixelated; }
-        .payment-qr figcaption { font-weight: 700; margin-bottom: var(--space-2); }
-        .payment-qr .invoice-note { margin: 0 0 var(--space-3); }
-        .payment-qr a { display: inline-block; }
+    .invoice-entry { padding: var(--space-10) 0 var(--space-16); }
+    .invoice-entry-grid { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: var(--space-6); align-items: start; }
+    .invoice-entry-grid > * { min-width: 0; }
+    .invoice-entry h2 { font-size: var(--text-xl); margin-bottom: var(--space-3); }
+    .invoice-entry p { margin-bottom: var(--space-4); }
+    .invoice-entry .btn { white-space: normal; line-height: 1.4; }
     .invoice-primary { background: var(--color-primary-dark); color: #fff; border-color: var(--color-primary-dark); }
     .invoice-primary:hover, .invoice-primary:visited { color: #fff; }
     .invoice-primary:hover { background: #004f78; border-color: #004f78; }
     [data-theme="high-contrast"] .invoice-primary { background: #00c8ff; color:#000; border-color:#00c8ff; }
     [data-theme="high-contrast"] .invoice-primary:hover, [data-theme="high-contrast"] .invoice-primary:visited { color:#000; }
-    .invoice-review { padding: var(--space-10) 0 var(--space-16); border-top: 1px solid var(--color-border); }
-    .invoice-review-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--space-6); align-items: start; }
-    #review-heading { scroll-margin-top: calc(var(--nav-height) + var(--space-4)); }
-    #review-heading:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-sm); }
-    #invoiceBox { color: var(--color-text); background: var(--color-surface-2); white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-sm); font-family: var(--font-mono); line-height: 1.65; min-height: 200px; max-height: 520px; overflow-y: auto; }
-    #invoiceBox:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
-    .payment-handoff .btn { width: 100%; white-space: normal; line-height: 1.35; }
-    .invoice-status { font-size: var(--text-sm); color: var(--color-text); margin: var(--space-3) 0; min-height: 1.2em; }
     .invoice-note { font-size: var(--text-sm); color: var(--color-text-muted); }
-    .invoice-review-grid .form-group { margin-bottom: var(--space-4); }
-    .invoice-copy-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: var(--space-2); }
-    .invoice-copy-row .btn { white-space: normal; line-height: 1.35; }
-    @media (max-width: 900px) {
-      .invoice-layout, .invoice-review-grid { grid-template-columns: minmax(0, 1fr); }
-      .invoice-summary { position: static; }
-    }
-    @media (max-width: 540px) {
-      .invoice-hero, .invoice-stage, .invoice-review { padding: var(--space-8) 0; }
-      .invoice-layout .card, .invoice-review-grid .card { padding: var(--space-4); }
-      .invoice-actions .btn, .invoice-copy-row .btn { width: 100%; flex-basis: 100%; }
-      .invoice-copy-row { grid-template-columns: minmax(0,1fr); }
-      .invoice-layout .form-row { grid-template-columns: minmax(0,1fr); }
+    .payment-qr { margin: var(--space-5) 0; text-align: center; }
+    .payment-qr img { display: block; width: 212px; max-width:100%; height:auto; margin: var(--space-3) auto; background:#fff; image-rendering:pixelated; }
+    .payment-qr figcaption { font-weight:700; }
+    @media(max-width:760px) {
+      .invoice-entry-grid { grid-template-columns: minmax(0,1fr); }
+      .invoice-entry .btn { width:100%; }
+      .invoice-hero,.invoice-entry { padding:var(--space-8) 0; }
     }
   </style>
 </head>
@@ -87,154 +60,31 @@
   </nav>
   <main id="main" tabindex="-1">
     <section class="hero invoice-hero" aria-labelledby="page-title">
-      <div class="container">
-        <div class="hero__content">
-          <p class="hero__eyebrow">GCI Print Lab · Operator tool</p>
-          <h1 class="hero__title" id="page-title">3D Print <span class="highlight">Invoice Generator</span></h1>
-          <p class="hero__subtitle">Enter the print details, review the charges, and prepare an invoice with payment instructions.</p>
-        </div>
-      </div>
+      <div class="container"><div class="hero__content">
+        <p class="hero__eyebrow">GCI Print Lab · Operator tool</p>
+        <h1 class="hero__title" id="page-title">3D Print <span class="highlight">Invoice Generator</span></h1>
+        <p class="hero__subtitle">School account sign-in is required to open the invoice generator.</p>
+      </div></div>
     </section>
-    <section class="invoice-stage section--alt" aria-labelledby="details-heading">
-      <div class="container">
-        <form id="invoiceForm" class="invoice-layout">
-          <div class="card" id="formSection">
-            <p class="invoice-kicker">Step 1</p>
-            <h2 id="details-heading" class="invoice-section-heading">Invoice details</h2>
-            <p class="invoice-required">Fields marked * are required.</p>
-            <div class="form-section" aria-label="School invoice workflow">
-              <h3 class="form-section-title">Start from an unpaid order</h3>
-              <p>Use your school Google account to look up orders not marked Paid. You can also enter a ticket manually below.</p>
-              <a class="btn btn--primary" href="https://script.google.com/a/macros/geneseeisd.org/s/AKfycbxPb_Mo0StudWm-64q64IKzbMAtY2NnYJtXbflyR2_1UW2ycaSu6Dsoo8s2oZUSNZJ_/exec" target="_blank" rel="noopener noreferrer">Open unpaid orders (school sign-in)</a>
-            </div>
-            <div class="form-section">
-              <h3 class="form-section-title">Client and ticket</h3>
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label" for="clientName">Client Name <span class="required">*</span></label>
-                  <input class="form-input" type="text" id="clientName" required placeholder="Enter client name" autocomplete="name">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="clientEmail">Email Address <span class="required">*</span></label>
-                  <input class="form-input" type="email" id="clientEmail" required placeholder="Enter email address" autocomplete="email">
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="ticketNumber">Ticket Number <span class="required">*</span></label>
-                <input class="form-input" type="text" id="ticketNumber" required placeholder="Enter ticket number" aria-describedby="ticketHelp">
-                <p class="form-help" id="ticketHelp">Use the existing print job or helpdesk ticket number.</p>
-              </div>
-            </div>
-            <div class="form-section">
-              <h3 class="form-section-title">Print details</h3>
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label" for="printTime">Print Time (hours) <span class="required">*</span></label>
-                  <input class="form-input" type="number" id="printTime" step="0.01" min="0" max="500" value="0" required aria-describedby="hoursHelp">
-                  <p class="form-help" id="hoursHelp">$1.50/hour + $2.00 setup per item</p>
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="filamentGrams">Filament Used (grams) <span class="required">*</span></label>
-                  <input class="form-input" type="number" id="filamentGrams" step="1" min="0" max="100000" value="0" required aria-describedby="gramsHelp">
-                  <p class="form-help" id="gramsHelp">$20.00/kg + 6% tax on material</p>
-                </div>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="quantity">Quantity <span class="required">*</span></label>
-                <input class="form-input" type="number" id="quantity" step="1" min="1" max="1000" value="1" required aria-describedby="quantityHelp">
-                <p class="form-help" id="quantityHelp">All per-item charges are multiplied by quantity.</p>
-              </div>
-              <div class="form-checkbox-group">
-                <label class="form-checkbox-item" for="designFee">
-                  <input type="checkbox" id="designFee"><span><strong>Design fee:</strong> Add $5 per item when customization is required.</span>
-                </label>
-                <label class="form-checkbox-item" for="taxExempt">
-                  <input type="checkbox" id="taxExempt"><span><strong>Tax exempt:</strong> Select only for approved tax-exempt customers. Ask Mr. Spiece if unsure.</span>
-                </label>
-              </div>
-            </div>
-            <div class="form-section">
-              <h3 class="form-section-title">Project information</h3>
-              <div class="form-group">
-                <label class="form-label" for="printDescription">Print Description <span class="required">*</span></label>
-                <textarea class="form-textarea" id="printDescription" rows="3" required placeholder="Describe what was printed (e.g. robot arm, replacement part)"></textarea>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="notes">Additional Notes (optional)</label>
-                <textarea class="form-textarea" id="notes" rows="2" placeholder="Any special notes"></textarea>
-              </div>
-            </div>
-          </div>
-          <aside class="card invoice-summary" aria-labelledby="estimate-heading">
-            <p class="invoice-kicker">Step 2</p>
-            <h2 class="invoice-section-heading" id="estimate-heading">Live price breakdown</h2>
-            <p class="invoice-note">Updates as you enter print details.</p>
-            <dl class="estimate-breakdown">
-              <div class="estimate-breakdown__row"><dt>Machine + setup</dt><dd><strong id="estimateMachine">$2.00</strong></dd></div>
-              <div class="estimate-breakdown__row"><dt>Material</dt><dd><strong id="estimateMaterial">$0.00</strong></dd></div>
-              <div class="estimate-breakdown__row"><dt>Design fee</dt><dd><strong id="estimateDesign">$0.00</strong></dd></div>
-              <div class="estimate-breakdown__row"><dt>Subtotal</dt><dd><strong id="estimateSubtotal">$2.00</strong></dd></div>
-              <div class="estimate-breakdown__row"><dt>Tax</dt><dd><strong id="estimateTax">$0.00</strong></dd></div>
-              <div class="invoice-total-row"><dt><span>Estimated total</span></dt><dd><strong id="estimateTotal" aria-live="polite" aria-atomic="true">$2.00</strong></dd></div>
-            </dl>
-            <p id="estimateNote" class="invoice-note mt-4">Review the invoice before sending. eFunds may add a separate convenience fee.</p>
-            <div class="invoice-actions" id="actionButtons">
-              <button type="submit" class="btn btn--primary invoice-primary" id="generateBtn">Generate Invoice</button>
-              <button type="button" class="btn btn--secondary" onclick="resetForm()" id="resetBtn">Reset</button>
-            </div>
-            <p class="form-help mt-4">Generating an invoice does not save or send it, or process a payment.</p>
-          </aside>
-        </form>
-      </div>
-    </section>
-    <section class="invoice-review" id="emailSection" style="display:none;" aria-labelledby="review-heading">
-      <div class="container">
-        <p class="invoice-kicker">Step 3</p>
-        <h2 class="section-title" id="review-heading" tabindex="-1">Review and share your invoice</h2>
-        <p class="section-subtitle mb-8">Check the details, then open the invoice in your email app. The eFunds payment form remains available.</p>
-        <div class="invoice-review-grid">
-          <section class="card" aria-labelledby="email-heading">
-            <h3 class="invoice-section-heading" id="email-heading">Invoice email</h3>
-            <p class="invoice-note" id="ccSummary" style="overflow-wrap:anywhere"></p>
-            <div class="form-group">
-              <label class="form-label" for="subjectBox">Subject</label>
-              <textarea class="form-input" id="subjectBox" readonly rows="2"></textarea>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="invoiceBox">Invoice content</label>
-              <pre id="invoiceBox" tabindex="0" role="region" aria-label="Invoice text preview"></pre>
-              <textarea id="invoiceBoxPlain" readonly hidden></textarea>
-            </div>
-            <div class="invoice-actions">
-              <a class="btn btn--primary invoice-primary invoice-compose" id="emailCompose">Open email draft</a>
-              
-            </div>
-            <p class="invoice-note">Open your configured email app with the recipient, all five required CC addresses, subject and invoice filled in. Confirm the sender and every CC address before sending from your school account.</p>
-          </section>
-          <section class="card payment-handoff" aria-labelledby="payment-heading">
-            <h3 id="payment-heading" class="invoice-section-heading">Pay through eFunds</h3>
-            <p class="invoice-note">Open the GCI Computer Helpdesk payment form. Copy the amount and name &amp; ticket number into the matching fields.</p>
-            <div class="form-group">
-              <label class="form-label" for="paymentAmount">Amount due (USD)</label>
-              <input class="form-input" id="paymentAmount" readonly inputmode="decimal" aria-describedby="payment-status">
-              <button type="button" class="btn btn--secondary" onclick="copyPaymentField('paymentAmount','Amount')">Copy amount</button>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="paymentReference">Name &amp; Ticket #</label>
-              <input class="form-input" id="paymentReference" readonly aria-describedby="payment-status">
-              <button type="button" class="btn btn--secondary" onclick="copyPaymentField('paymentReference','Name and ticket')">Copy name &amp; ticket</button>
-            </div>
-            <figure class="payment-qr" aria-labelledby="qr-caption">
-              <figcaption id="qr-caption">Scan to pay</figcaption>
-              <img id="paymentQR" src="data:image/png;base64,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" width="212" height="212" alt="QR code for the GCI Computer Helpdesk eFunds payment page">
-              <p class="invoice-note">Use your phone camera to open eFunds. Enter the amount and name &amp; ticket number shown above. The QR code only opens the payment page.</p>
-              <a href="data:image/png;base64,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" download="GCI-Computer-Helpdesk-eFunds-QR.png">Save QR code</a>
-            </figure>
-            <a class="btn btn--primary invoice-primary" id="paymentLink" href="https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item" target="_blank" rel="noopener noreferrer">Open eFunds (new tab)</a>
-            <p id="payment-status" role="status" aria-live="polite" class="invoice-status"></p>
-            <p class="invoice-note">eFunds handles payment and any convenience fee. Keep the receipt reference. Copying or opening this link does not save an invoice to the school register or confirm a payment.</p>
-          </section>
-        </div>
+    <section class="invoice-entry section--alt" aria-label="Invoice access and customer payments">
+      <div class="container invoice-entry-grid">
+        <section class="card" aria-labelledby="school-login-heading">
+          <h2 id="school-login-heading">Staff and student helpdesk operators</h2>
+          <p>Sign in with your <strong>@geneseeisd.org</strong> Google account to view unpaid orders, prepare invoices and open email drafts. Personal Google accounts cannot access the generator.</p>
+          <a class="btn btn--primary invoice-primary" id="schoolInvoiceLink" href="https://script.google.com/a/macros/geneseeisd.org/s/AKfycbxPb_Mo0StudWm-64q64IKzbMAtY2NnYJtXbflyR2_1UW2ycaSu6Dsoo8s2oZUSNZJ_/exec">Sign in with school Google account</a>
+          <p class="invoice-note mt-4">You can also enter an order manually after signing in. The invoice includes your verified school email and preparation time.</p>
+        </section>
+        <section class="card" aria-labelledby="payment-heading">
+          <h2 id="payment-heading">Pay an existing invoice</h2>
+          <p>Customers do not need a school account to open the payment page. Use the amount, name and ticket number from your invoice.</p>
+          <a class="btn btn--secondary" id="paymentLink" href="https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item" target="_blank" rel="noopener noreferrer">Open eFunds payment page (new tab)</a>
+          <figure class="payment-qr" aria-labelledby="qr-caption">
+            <figcaption id="qr-caption">Scan to pay</figcaption>
+            <img id="paymentQR" src="data:image/png;base64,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" width="212" height="212" alt="QR code for the GCI Computer Helpdesk eFunds payment page">
+            <a href="data:image/png;base64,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" download="GCI-Computer-Helpdesk-eFunds-QR.png">Save QR code</a>
+          </figure>
+          <p class="invoice-note">eFunds handles the payment and any convenience fee. Keep your receipt reference.</p>
+        </section>
       </div>
     </section>
   </main>
@@ -287,213 +137,7 @@
       </div>
     </div>
   </footer>
-    <script src="print-pricing.js"></script>
-    <script>
-        'use strict';
-        // Only this confirmed school-owned eFunds destination. Never include payer data or amounts in its URL.
-        const PAYMENT_URL = 'https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item';
-        const INVOICE_CC = ["aspiece@geneseeisd.org","bpuro@geneseeisd.org","kmitchell@geneseeisd.org","cjones@geneseeisd.org","dcascarelli@geneseeisd.org"];
-        const byId = id => document.getElementById(id);
-        let generated = false;
-        byId('ccSummary').textContent = 'Required CC: ' + INVOICE_CC.join(', ');
 
-        // Match the school-owned test ledger: round each charge to cents, then tax the rounded material line.
-        function invoicePricing(hours, grams, quantity, design, exempt) {
-            const scaled = value => Math.round(value * 100);
-            const round = value => Math.round(value + 1e-8);
-            if (!Number.isFinite(hours) || hours < 0 || hours > 500 ||
-                !Number.isFinite(grams) || grams < 0 || grams > 100000 ||
-                !Number.isInteger(quantity) || quantity < 1 || quantity > 1000 ||
-                Math.abs(hours * 100 - scaled(hours)) > 1e-7 ||
-                Math.abs(grams * 100 - scaled(grams)) > 1e-7) throw Error('Review hours, grams, and quantity.');
-            const rates = window.PrintPricing.RATES;
-            const machine = round((scaled(hours) * rates.serviceRatePerHour + rates.setupFee * 100) * quantity);
-            const material = round(scaled(grams) * rates.materialRatePerKg / 1000 * quantity);
-            const fee = design ? round(rates.designFee * 100 * quantity) : 0;
-            const subtotal = machine + material + fee;
-            const tax = exempt ? 0 : round(material * rates.salesTaxRate);
-            return {machineCost: machine / 100, materialCost: material / 100, additionalFees: fee / 100,
-                subtotal: subtotal / 100, salesTax: tax / 100, total: (subtotal + tax) / 100};
-        }
-
-        function invalidatePreview() {
-            generated = false;
-            byId('emailSection').style.display = 'none';
-            for (const id of ['subjectBox', 'invoiceBoxPlain', 'paymentAmount', 'paymentReference']) byId(id).value = '';
-            byId('invoiceBox').textContent = '';
-            byId('emailCompose').removeAttribute('href');
-            byId('payment-status').textContent = '';
-        }
-
-        function updateEstimate() {
-            const entries = ['printTime', 'filamentGrams', 'quantity'].map(id => byId(id).value);
-            const fields = {estimateMachine:'machineCost', estimateMaterial:'materialCost', estimateDesign:'additionalFees',
-                estimateSubtotal:'subtotal', estimateTax:'salesTax', estimateTotal:'total'};
-            let pricing;
-            try {
-                if (entries.some(value => value.trim() === '')) throw Error('Incomplete');
-                if (Number(entries[1]) % 1 !== 0) throw Error('Use whole grams');
-                pricing = invoicePricing(Number(entries[0]), Number(entries[1]), Number(entries[2]),
-                    byId('designFee').checked, byId('taxExempt').checked);
-            } catch (_) {
-                for (const id of Object.keys(fields)) byId(id).textContent = 'Not available';
-                byId('estimateNote').textContent = 'Enter valid hours, whole grams and quantity.';
-                return;
-            }
-            for (const [id, key] of Object.entries(fields)) byId(id).textContent = '$' + pricing[key].toFixed(2);
-            byId('estimateNote').textContent = 'Review the invoice before sending. eFunds may add a separate convenience fee.';
-        }
-
-        function calculateTotal() {
-            invalidatePreview();
-            updateEstimate();
-        }
-
-        byId('invoiceForm').addEventListener('input', calculateTotal);
-        byId('invoiceForm').addEventListener('change', calculateTotal);
-        byId('invoiceForm').addEventListener('submit', event => {
-            event.preventDefault();
-            generateInvoice();
-        });
-        updateEstimate();
-
-        function resetForm() {
-            if (confirm('Reset the form?')) {
-                byId('invoiceForm').reset();
-                calculateTotal();
-                byId('clientName').focus();
-            }
-        }
-
-        // Only compose a draft in the operator's configured mail handler. No mail server or automatic sending.
-        function invoiceMailto(recipient, subject, body) {
-            const to = encodeURIComponent(recipient).replace(/%40/g, '@');
-            const safeSubject = subject.replace(/[\r\n]+/g, ' ');
-            const normalizedBody = body.replace(/\r\n|\r|\n/g, '\r\n');
-            const cc = INVOICE_CC.map(address => encodeURIComponent(address).replace(/%40/g, '@')).join(',');
-            return 'mailto:' + to + '?cc=' + cc + '&subject=' + encodeURIComponent(safeSubject) + '&body=' + encodeURIComponent(normalizedBody);
-        }
-
-        function generateInvoice() {
-            const form = byId('invoiceForm');
-            if (!form.checkValidity()) {
-                invalidatePreview();
-                form.reportValidity();
-                return;
-            }
-            const client = byId('clientName').value.trim();
-            const email = byId('clientEmail').value.trim();
-            const ticket = byId('ticketNumber').value.trim();
-            const description = byId('printDescription').value.trim();
-            const notes = byId('notes').value.trim();
-            if (!client || !email || !ticket || !description) {
-                invalidatePreview(); alert('Please complete the required information.'); return;
-            }
-            const hours = Number(byId('printTime').value);
-            const grams = Number(byId('filamentGrams').value);
-            const quantity = Number(byId('quantity').value);
-            const design = byId('designFee').checked;
-            const exempt = byId('taxExempt').checked;
-            let pricing;
-            try { pricing = invoicePricing(hours, grams, quantity, design, exempt); }
-            catch (error) { invalidatePreview(); alert(error.message); return; }
-
-            const money = value => '$' + value.toFixed(2);
-            const amount = pricing.total.toFixed(2);
-            const reference = client + ' | ' + ticket;
-            const lines = [
-                '========================================',
-                'GENESEE CAREER INSTITUTE',
-                'Student Helpdesk - 3D Print Service',
-                '2413 Maple Ave, Flint, MI 48507',
-                '========================================',
-                '',
-                'Ticket #: ' + ticket,
-                'Date: ' + new Date().toLocaleDateString(),
-                '',
-                'Client: ' + client,
-                'Email: ' + email,
-                '',
-                'Print Description: ' + description,
-                '',
-                '----------------------------------------',
-                'Print Details:',
-                '  Quantity: ' + quantity,
-                '  Print Time: ' + hours.toFixed(2) + ' hours each',
-                '  Filament Used: ' + grams + 'g each (' + (grams / 1000).toFixed(3) + ' kg)',
-                '',
-                'Charges:',
-                'Machine/Print Time Cost: ' + money(pricing.machineCost),
-                'Material Cost: ' + money(pricing.materialCost),
-                'Additional Fees: ' + money(pricing.additionalFees),
-                'Subtotal: ' + money(pricing.subtotal),
-                'Sales Tax (6% on material' + (exempt ? '; exempt' : '') + '): ' + money(pricing.salesTax),
-                '----------------------------------------',
-                'TOTAL DUE: ' + money(pricing.total),
-                '========================================',
-                '',
-                ...(notes ? ['Notes: ' + notes, ''] : []),
-                'PAY ONLINE (GCI Computer Helpdesk)',
-                '1. Open eFunds: ' + PAYMENT_URL,
-                '2. Enter the amount: ' + amount,
-                '3. Name & Ticket #: ' + reference,
-                '4. Review the cart, complete payment in eFunds, and keep your receipt reference.',
-                'eFunds may show a separate convenience fee.',
-                '',
-                'Questions? Email: studenthelpdesk@geneseeisd.org',
-                'Thank you for using GCI Student Helpdesk!'
-            ];
-            const text = lines.join('\n');
-            byId('subjectBox').value = 'GCI 3D Print Invoice #' + ticket;
-            // Data typed into the form stays literal text, never executable markup.
-            byId('invoiceBox').textContent = text;
-            byId('invoiceBoxPlain').value = text;
-            byId('emailCompose').href = invoiceMailto(email, byId('subjectBox').value, text);
-            byId('paymentAmount').value = amount;
-            byId('paymentReference').value = reference;
-            byId('paymentLink').href = PAYMENT_URL;
-            byId('payment-status').textContent = '';
-            generated = true;
-            byId('emailSection').style.display = 'block';
-            byId('review-heading').focus({preventScroll: true});
-            if (typeof byId('review-heading').scrollIntoView === 'function') byId('review-heading').scrollIntoView({block:'start',behavior:'auto'});
-        }
-
-        async function copyText(value, label, visibleField) {
-            if (!generated || !value) return false;
-            let ok = false;
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(value);
-                    ok = true;
-                }
-            } catch (_) { /* Use the manual selection fallback below. */ }
-            if (!ok) {
-                const oldFocus = document.activeElement;
-                const field = visibleField || document.createElement('textarea');
-                if (!visibleField) {
-                    field.value = value;
-                    field.style.position = 'fixed';
-                    field.style.opacity = '0';
-                    document.body.appendChild(field);
-                }
-                try {
-                    field.focus(); field.select(); field.setSelectionRange(0, value.length);
-                    ok = document.execCommand('copy') === true;
-                } catch (_) { ok = false; }
-                if (!visibleField) { field.remove(); if (oldFocus) oldFocus.focus(); }
-            }
-            const message = ok ? label + ' copied. Paste it in eFunds as needed.' :
-                'Copy unavailable. Select and copy the displayed ' + label.toLowerCase() + ' manually.';
-            byId('payment-status').textContent = message;
-            return ok;
-        }
-
-        function copyPaymentField(id, label) {
-            if (!['paymentAmount', 'paymentReference'].includes(id)) return false;
-            return copyText(byId(id).value, label, byId(id));
-        }
-    </script>
 
 </body>
 </html>
