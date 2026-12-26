@@ -1,0 +1,25 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const flow = JSON.parse(fs.readFileSync(path.join(__dirname,'flows.json'),'utf8'));
+const fn = flow.find(n=>n.type==='function');
+const fixture = JSON.parse(flow.find(n=>n.type==='inject').payload);
+const run = input => vm.runInNewContext('(function(msg){'+fn.func+'})(msg)',{msg:{payload:input}},{timeout:1000}).payload;
+const context = {window:{}};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','print-pricing.js'),'utf8'),context,{timeout:1000});
+const legacy = input => context.window.PrintPricing.calculate(input).breakdown;
+const priceParity = input => assert.ok(Math.abs(run(input).expected.total-Number(legacy(input).total.toFixed(2)))<=0.01+1e-9);
+const cases = [];
+function check(name, fn) { fn(); cases.push(name); }
+check('Legacy parity and expected $27.86',()=>{priceParity(fixture);assert.equal(run(fixture).expected.total,27.86);});
+check('Tax exemption',()=>{const i={...fixture,taxExempt:true};priceParity(i);assert.equal(run(i).expected.tax,0);});
+check('No design fee',()=>priceParity({...fixture,includeDesignFee:false}));
+check('Multiple quantities',()=>[1,3,10,1000].forEach(quantity=>priceParity({...fixture,quantity})));
+check('Draft only and human review',()=>{const p=run(fixture);assert.equal(p.invoiceProposal.docstatus,0);assert.equal(p.liveActionAllowed,false);assert.equal(p.reviewRequired,true);});
+check('Stable external job id',()=>assert.equal(run(fixture).idempotencyKey,run(fixture).idempotencyKey));
+check('No network nodes',()=>assert.ok(flow.every(n=>['tab','inject','function','debug','catch'].includes(n.type))));
+const bad = {'live mode':{mode:'live'},'unapproved':{status:'submitted'},'real job':{jobId:'GCI-123'},'real customer':{customerId:'CUST-1'},'negative time':{printTimeHours:-1},'invalid grams':{filamentGrams:NaN},'zero quantity':{quantity:0},'fractional quantity':{quantity:1.5},'string quantity':{quantity:'2'},'implicit tax flag':{taxExempt:'false'},'personal information':{email:'fake@example.invalid'}};
+for(const [name,patch] of Object.entries(bad)) check('Reject '+name,()=>assert.throws(()=>run({...fixture,...patch})));
+console.log(cases.length+' tests passed: '+cases.join('; '));
