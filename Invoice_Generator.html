@@ -6,6 +6,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Genesee Career Institute - 3D Print Invoice Generator</title>
     <link rel="stylesheet" href="training/training.css" />
+    <style>
+        [data-page="invoice"] .payment-handoff { color: #334155; }
+        [data-page="invoice"] .payment-handoff .btn { display: inline-block; max-width: 100%; white-space: normal; padding: 12px 18px; text-align: center; }
+        [data-page="invoice"] .payment-handoff .btn-primary { background: #4053b4; color: #fff; text-decoration: none; }
+        [data-page="invoice"] .payment-handoff .btn:focus-visible { outline: 3px solid #174ea6; outline-offset: 3px; }
+        [data-page="invoice"] #invoiceBox { color: #1f2937; overflow-wrap: anywhere; }
+        @media (max-width: 640px) {
+            body[data-page="invoice"] { padding: 8px; }
+            [data-page="invoice"] .form-section, [data-page="invoice"] .header { padding: 16px; }
+            [data-page="invoice"] .actions, [data-page="invoice"] .copy-btn-container { padding: 16px; flex-wrap: wrap; }
+            [data-page="invoice"] .actions .btn, [data-page="invoice"] .copy-btn-container .btn { width: 100%; flex: 1 0 100%; padding: 12px; }
+            [data-page="invoice"] .payment-handoff .btn { width: 100%; }
+        }
+    </style>
 </head>
 
 <body data-page="invoice">
@@ -39,13 +53,13 @@
                 <div class="row">
                     <div class="form-group">
                         <label for="printTime">Print Time (hours) *</label>
-                        <input type="number" id="printTime" step="0.01" min="0" value="0" required
+                        <input type="number" id="printTime" step="0.01" min="0" max="500" value="0" required
                             oninput="calculateTotal()" placeholder="e.g., 2.5">
                         <small style="color: #666; font-size: 12px;">Service: $1.50/hour + $2.00 setup fee (per item)</small>
                     </div>
                     <div class="form-group">
                         <label for="filamentGrams">Filament Used (grams) *</label>
-                        <input type="number" id="filamentGrams" step="1" min="0" value="0" required
+                        <input type="number" id="filamentGrams" step="1" min="0" max="100000" value="0" required
                             oninput="calculateTotal()" placeholder="e.g., 150">
                         <small style="color: #666; font-size: 12px;">Material: $20.00/kg + 6% tax (per item)</small>
                     </div>
@@ -53,7 +67,7 @@
                 <div class="row">
                     <div class="form-group">
                         <label for="quantity">Quantity *</label>
-                        <input type="number" id="quantity" step="1" min="1" value="1" required
+                        <input type="number" id="quantity" step="1" min="1" max="1000" value="1" required
                             oninput="calculateTotal()" placeholder="e.g., 1">
                         <small style="color: #666; font-size: 12px;">Quantity multiplies all per-item costs</small>
                     </div>
@@ -114,270 +128,195 @@
                 <button type="button" class="btn btn-secondary" onclick="copySubject()">📋 Copy Subject</button>
                 <button type="button" class="btn btn-copy" onclick="copyInvoice()">📋 Copy Email</button>
             </div>
+            <section class="payment-handoff" aria-labelledby="payment-heading" style="margin-top: 24px; padding: 18px; border: 1px solid #d1d5db; border-radius: 8px; background: #f8fafc;">
+                <h3 id="payment-heading" style="margin: 0 0 12px; color: #334155;">Pay through eFunds</h3>
+                <p style="margin: 0 0 16px;">Select the GCI Computer Helpdesk payment form. Copy the amount and the name &amp; ticket number into the matching fields.</p>
+                <div class="form-group">
+                    <label for="paymentAmount">Amount due (USD)</label>
+                    <input id="paymentAmount" readonly inputmode="decimal" aria-describedby="payment-status">
+                    <button type="button" class="btn btn-secondary" style="margin-top: 8px;" onclick="copyPaymentField('paymentAmount','Amount')">Copy amount</button>
+                </div>
+                <div class="form-group">
+                    <label for="paymentReference">Name &amp; Ticket #</label>
+                    <input id="paymentReference" readonly aria-describedby="payment-status">
+                    <button type="button" class="btn btn-secondary" style="margin-top: 8px;" onclick="copyPaymentField('paymentReference','Name and ticket')">Copy name &amp; ticket</button>
+                </div>
+                <a class="btn btn-primary" id="paymentLink" href="https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item" target="_blank" rel="noopener noreferrer">Open eFunds (new tab)</a>
+                <p id="payment-status" role="status" aria-live="polite" style="margin-top: 12px;"></p>
+                <p style="font-size: 0.9rem; color: #475569;">eFunds handles payment and any convenience fee. Save the receipt reference. Copying or opening this link does not save an invoice to the school register or confirm a payment.</p>
+            </section>
         </div>
     </div>
 
     <script src="print-pricing.js"></script>
     <script>
-        // Google Apps Script Web App URL - Replace with your deployed web app URL
-        const GOOGLE_SHEETS_URL = 'YOUR_WEB_APP_URL_HERE';
+        'use strict';
+        // Only this confirmed school-owned eFunds destination. Never include payer data or amounts in its URL.
+        const PAYMENT_URL = 'https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item';
+        const byId = id => document.getElementById(id);
+        let generated = false;
 
-        window.onload = function () { calculateTotal(); };
+        // Match the school-owned test ledger: round each charge to cents, then tax the rounded material line.
+        function invoicePricing(hours, grams, quantity, design, exempt) {
+            const scaled = value => Math.round(value * 100);
+            const round = value => Math.round(value + 1e-8);
+            if (!Number.isFinite(hours) || hours < 0 || hours > 500 ||
+                !Number.isFinite(grams) || grams < 0 || grams > 100000 ||
+                !Number.isInteger(quantity) || quantity < 1 || quantity > 1000 ||
+                Math.abs(hours * 100 - scaled(hours)) > 1e-7 ||
+                Math.abs(grams * 100 - scaled(grams)) > 1e-7) throw Error('Review hours, grams, and quantity.');
+            const rates = window.PrintPricing.RATES;
+            const machine = round((scaled(hours) * rates.serviceRatePerHour + rates.setupFee * 100) * quantity);
+            const material = round(scaled(grams) * rates.materialRatePerKg / 1000 * quantity);
+            const fee = design ? round(rates.designFee * 100 * quantity) : 0;
+            const subtotal = machine + material + fee;
+            const tax = exempt ? 0 : round(material * rates.salesTaxRate);
+            return {machineCost: machine / 100, materialCost: material / 100, additionalFees: fee / 100,
+                subtotal: subtotal / 100, salesTax: tax / 100, total: (subtotal + tax) / 100};
+        }
+
+        function invalidatePreview() {
+            generated = false;
+            byId('emailSection').style.display = 'none';
+            for (const id of ['subjectBox', 'invoiceBoxPlain', 'paymentAmount', 'paymentReference']) byId(id).value = '';
+            byId('invoiceBox').textContent = '';
+            byId('payment-status').textContent = '';
+        }
 
         function calculateTotal() {
-            const printTime = parseFloat(document.getElementById('printTime').value) || 0;
-            const filamentGrams = parseFloat(document.getElementById('filamentGrams').value) || 0;
-            const quantity = parseInt(document.getElementById('quantity').value, 10) || 1;
-            const designFeeChecked = document.getElementById('designFee')?.checked || false;
-            const taxExemptChecked = document.getElementById('taxExempt')?.checked || false;
-            if (!window.PrintPricing) return;
-            window.PrintPricing.calculate({
-                printTimeHours: printTime,
-                filamentGrams: filamentGrams,
-                quantity: quantity,
-                includeDesignFee: designFeeChecked,
-                taxExempt: taxExemptChecked
-            });
+            // Keep the existing form's input handlers and clear any previously generated invoice on edits.
+            invalidatePreview();
         }
+
+        document.getElementById('invoiceForm').addEventListener('input', invalidatePreview);
+        document.getElementById('invoiceForm').addEventListener('change', invalidatePreview);
 
         function resetForm() {
             if (confirm('Reset the form?')) {
-                document.getElementById('invoiceForm').reset();
-                document.getElementById('emailSection').style.display = 'none';
-                calculateTotal();
+                byId('invoiceForm').reset();
+                invalidatePreview();
             }
         }
 
         function generateInvoice() {
-            const form = document.getElementById('invoiceForm');
+            const form = byId('invoiceForm');
             if (!form.checkValidity()) {
+                invalidatePreview();
                 form.reportValidity();
                 return;
             }
-
-            const date = new Date();
-            const clientName = document.getElementById('clientName').value;
-            const clientEmail = document.getElementById('clientEmail').value;
-            const ticketNumber = document.getElementById('ticketNumber').value;
-            const printTime = parseFloat(document.getElementById('printTime').value) || 0;
-            const filamentGrams = parseFloat(document.getElementById('filamentGrams').value) || 0;
-            const quantity = parseInt(document.getElementById('quantity').value, 10) || 1;
-            const designFeeChecked = document.getElementById('designFee').checked;
-            const taxExemptChecked = document.getElementById('taxExempt').checked;
-            const printDescription = document.getElementById('printDescription').value.trim();
-            const notes = document.getElementById('notes').value.trim();
-
-            const pricing = window.PrintPricing.calculate({
-                printTimeHours: printTime,
-                filamentGrams: filamentGrams,
-                quantity: quantity,
-                includeDesignFee: designFeeChecked,
-                taxExempt: taxExemptChecked
-            });
-            const machineCost = pricing.breakdown.machineCost;
-            const materials = pricing.breakdown.materialCost;
-            const designFee = pricing.breakdown.additionalFees;
-            const subtotal = pricing.breakdown.subtotal;
-            const salesTax = pricing.breakdown.salesTax;
-            const total = pricing.breakdown.total;
-
-            const subjectLine = `GCI 3D Print Invoice #${ticketNumber}`;
-
-            const paymentUrl = 'https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item';
-            const emailAddress = 'studenthelpdesk@geneseeisd.org';
-
-            const invoiceContentPlain = `========================================
-GENESEE CAREER INSTITUTE
-Student Helpdesk - 3D Print Service
-2413 Maple Ave, Flint, MI 48507
-========================================
-
-Ticket #: ${ticketNumber}
-Date: ${date.toLocaleDateString()}
-
-Client: ${clientName}
-Email: ${clientEmail}
-
-Print Description: ${printDescription}
-
-----------------------------------------
-Print Details:
-  Quantity:               ${quantity}
-  Print Time:             ${printTime.toFixed(2)} hours each
-  Filament Used:          ${filamentGrams}g each (${(filamentGrams / 1000).toFixed(3)} kg)
-
-Charges:
-Machine/Print Time Cost:  $${machineCost.toFixed(2)}
-Material Cost:            $${materials.toFixed(2)}
-Additional Fees:          $${designFee.toFixed(2)}
-Subtotal:                 $${subtotal.toFixed(2)}
-Sales Tax (6%):           $${salesTax.toFixed(2)}
-----------------------------------------
-TOTAL DUE:                $${total.toFixed(2)}
-========================================
-
-${notes ? 'Notes: ' + notes + '\n\n' : ''}** PAY ONLINE **
-
-${paymentUrl}
-
-----------------------------------------
-
-Questions? Email: ${emailAddress}
-
-Thank you for using GCI Student Helpdesk!`;
-
-            const invoiceContentHTML = `========================================
-GENESEE CAREER INSTITUTE
-Student Helpdesk - 3D Print Service
-2413 Maple Ave, Flint, MI 48507
-========================================
-
-Ticket #: ${ticketNumber}
-Date: ${date.toLocaleDateString()}
-
-Client: ${clientName}
-Email: ${clientEmail}
-
-Print Description: ${printDescription}
-
-----------------------------------------
-Print Details:
-  Quantity:               ${quantity}
-  Print Time:             ${printTime.toFixed(2)} hours each
-  Filament Used:          ${filamentGrams}g each (${(filamentGrams / 1000).toFixed(3)} kg)
-
-Charges:
-Machine/Print Time Cost:  $${machineCost.toFixed(2)}
-Material Cost:            $${materials.toFixed(2)}
-Additional Fees:          $${designFee.toFixed(2)}
-Subtotal:                 $${subtotal.toFixed(2)}
-Sales Tax (6%):           $${salesTax.toFixed(2)}
-----------------------------------------
-TOTAL DUE:                $${total.toFixed(2)}
-========================================
-
-${notes ? 'Notes: ' + notes + '\n\n' : ''}<div style="text-align: center; margin: 20px 0;"><a href="${paymentUrl}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 12px 30px; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 16px;">💳 PAY ONLINE NOW</a></div>
-
-----------------------------------------
-
-Questions? Email: <a href="mailto:${emailAddress}" style="color: #0066cc; text-decoration: underline;">${emailAddress}</a>
-
-Thank you for using GCI Student Helpdesk!`;
-
-            document.getElementById('subjectBox').value = subjectLine;
-            document.getElementById('invoiceBox').innerHTML = invoiceContentHTML;
-            document.getElementById('invoiceBoxPlain').value = invoiceContentPlain;
-            document.getElementById('emailSection').style.display = 'block';
-        }
-
-        function copyInvoice() {
-            const invoiceBoxPlain = document.getElementById('invoiceBoxPlain');
-            const textToCopy = invoiceBoxPlain.value;
-
-            // Try modern clipboard API first
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(textToCopy).then(() => {
-                    alert('✅ Invoice copied to clipboard!');
-                    // Send to Google Sheets
-                    sendToGoogleSheets();
-                }).catch(() => {
-                    // Fallback to older method
-                    fallbackCopy(invoiceBoxPlain);
-                });
-            } else {
-                // Fallback for older browsers
-                fallbackCopy(invoiceBoxPlain);
+            const client = byId('clientName').value.trim();
+            const email = byId('clientEmail').value.trim();
+            const ticket = byId('ticketNumber').value.trim();
+            const description = byId('printDescription').value.trim();
+            const notes = byId('notes').value.trim();
+            if (!client || !email || !ticket || !description) {
+                invalidatePreview(); alert('Please complete the required information.'); return;
             }
+            const hours = Number(byId('printTime').value);
+            const grams = Number(byId('filamentGrams').value);
+            const quantity = Number(byId('quantity').value);
+            const design = byId('designFee').checked;
+            const exempt = byId('taxExempt').checked;
+            let pricing;
+            try { pricing = invoicePricing(hours, grams, quantity, design, exempt); }
+            catch (error) { invalidatePreview(); alert(error.message); return; }
+
+            const money = value => '$' + value.toFixed(2);
+            const amount = pricing.total.toFixed(2);
+            const reference = client + ' | ' + ticket;
+            const lines = [
+                '========================================',
+                'GENESEE CAREER INSTITUTE',
+                'Student Helpdesk - 3D Print Service',
+                '2413 Maple Ave, Flint, MI 48507',
+                '========================================',
+                '',
+                'Ticket #: ' + ticket,
+                'Date: ' + new Date().toLocaleDateString(),
+                '',
+                'Client: ' + client,
+                'Email: ' + email,
+                '',
+                'Print Description: ' + description,
+                '',
+                '----------------------------------------',
+                'Print Details:',
+                '  Quantity: ' + quantity,
+                '  Print Time: ' + hours.toFixed(2) + ' hours each',
+                '  Filament Used: ' + grams + 'g each (' + (grams / 1000).toFixed(3) + ' kg)',
+                '',
+                'Charges:',
+                'Machine/Print Time Cost: ' + money(pricing.machineCost),
+                'Material Cost: ' + money(pricing.materialCost),
+                'Additional Fees: ' + money(pricing.additionalFees),
+                'Subtotal: ' + money(pricing.subtotal),
+                'Sales Tax (6% on material' + (exempt ? '; exempt' : '') + '): ' + money(pricing.salesTax),
+                '----------------------------------------',
+                'TOTAL DUE: ' + money(pricing.total),
+                '========================================',
+                '',
+                ...(notes ? ['Notes: ' + notes, ''] : []),
+                'PAY ONLINE (GCI Computer Helpdesk)',
+                '1. Open eFunds: ' + PAYMENT_URL,
+                '2. Enter the amount: ' + amount,
+                '3. Name & Ticket #: ' + reference,
+                '4. Review the cart, complete payment in eFunds, and keep your receipt reference.',
+                'eFunds may show a separate convenience fee.',
+                '',
+                'Questions? Email: studenthelpdesk@geneseeisd.org',
+                'Thank you for using GCI Student Helpdesk!'
+            ];
+            const text = lines.join('\n');
+            byId('subjectBox').value = 'GCI 3D Print Invoice #' + ticket;
+            // Data typed into the form stays literal text, never executable markup.
+            byId('invoiceBox').textContent = text;
+            byId('invoiceBoxPlain').value = text;
+            byId('paymentAmount').value = amount;
+            byId('paymentReference').value = reference;
+            byId('paymentLink').href = PAYMENT_URL;
+            byId('payment-status').textContent = '';
+            generated = true;
+            byId('emailSection').style.display = 'block';
         }
 
-        function fallbackCopy(textarea) {
-            textarea.style.display = 'block';
-            textarea.select();
-            textarea.setSelectionRange(0, 99999);
+        async function copyText(value, label, visibleField) {
+            if (!generated || !value) return false;
+            let ok = false;
             try {
-                document.execCommand('copy');
-                alert('✅ Invoice copied to clipboard!');
-            } catch (err) {
-                alert('❌ Failed to copy. Please manually select and copy the text.');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(value);
+                    ok = true;
+                }
+            } catch (_) { /* Use the manual selection fallback below. */ }
+            if (!ok) {
+                const oldFocus = document.activeElement;
+                const field = visibleField || document.createElement('textarea');
+                if (!visibleField) {
+                    field.value = value;
+                    field.style.position = 'fixed';
+                    field.style.opacity = '0';
+                    document.body.appendChild(field);
+                }
+                try {
+                    field.focus(); field.select(); field.setSelectionRange(0, value.length);
+                    ok = document.execCommand('copy') === true;
+                } catch (_) { ok = false; }
+                if (!visibleField) { field.remove(); if (oldFocus) oldFocus.focus(); }
             }
-            textarea.style.display = 'none';
+            const message = ok ? label + ' copied. Paste it in eFunds or your email as needed.' :
+                'Copy unavailable. Select and copy the displayed ' + label.toLowerCase() + ' manually.';
+            byId('payment-status').textContent = message;
+            if (label === 'Invoice email' || label === 'Subject') alert(message);
+            return ok;
         }
 
-        function copySubject() {
-            const subjectBox = document.getElementById('subjectBox');
-            subjectBox.select();
-            subjectBox.setSelectionRange(0, 99999);
-            try {
-                document.execCommand('copy');
-                alert('✅ Subject copied to clipboard!');
-            } catch (err) {
-                navigator.clipboard.writeText(subjectBox.value).then(() => {
-                    alert('✅ Subject copied to clipboard!');
-                }).catch(() => {
-                    alert('❌ Failed to copy. Please manually select and copy the text.');
-                });
-            }
+        function copyPaymentField(id, label) {
+            if (!['paymentAmount', 'paymentReference'].includes(id)) return false;
+            return copyText(byId(id).value, label, byId(id));
         }
-
-        async function sendToGoogleSheets() {
-            if (!GOOGLE_SHEETS_URL || GOOGLE_SHEETS_URL === 'YOUR_WEB_APP_URL_HERE') {
-                console.log('Google Sheets integration not configured. Set GOOGLE_SHEETS_URL to enable.');
-                return;
-            }
-
-            try {
-                const date = new Date();
-                const clientName = document.getElementById('clientName').value;
-                const clientEmail = document.getElementById('clientEmail').value;
-                const ticketNumber = document.getElementById('ticketNumber').value;
-                const printTime = parseFloat(document.getElementById('printTime').value) || 0;
-                const filamentGrams = parseFloat(document.getElementById('filamentGrams').value) || 0;
-                const quantity = parseInt(document.getElementById('quantity').value, 10) || 1;
-                const designFeeChecked = document.getElementById('designFee').checked;
-                const taxExemptChecked = document.getElementById('taxExempt').checked;
-                const notes = document.getElementById('notes').value.trim();
-                const pricing = window.PrintPricing.calculate({
-                    printTimeHours: printTime,
-                    filamentGrams: filamentGrams,
-                    quantity: quantity,
-                    includeDesignFee: designFeeChecked,
-                    taxExempt: taxExemptChecked
-                });
-
-                const data = {
-                    timestamp: date.toISOString(),
-                    date: date.toLocaleDateString(),
-                    ticketNumber: ticketNumber,
-                    clientName: clientName,
-                    clientEmail: clientEmail,
-                    printTime: printTime,
-                    filamentGrams: filamentGrams,
-                    quantity: quantity,
-                    machineCost: pricing.breakdown.machineCost.toFixed(2),
-                    materialCost: pricing.breakdown.materialCost.toFixed(2),
-                    additionalFees: pricing.breakdown.additionalFees.toFixed(2),
-                    subtotal: pricing.breakdown.subtotal.toFixed(2),
-                    salesTax: pricing.breakdown.salesTax.toFixed(2),
-                    totalDue: pricing.breakdown.total.toFixed(2),
-                    taxExempt: taxExemptChecked ? 'Yes' : 'No',
-                    notes: notes
-                };
-
-                const response = await fetch(GOOGLE_SHEETS_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(data)
-                });
-
-                console.log('Invoice data sent to Google Sheets successfully');
-            } catch (error) {
-                console.error('Error sending data to Google Sheets:', error);
-            }
-        }
+        function copyInvoice() { return copyText(byId('invoiceBoxPlain').value, 'Invoice email'); }
+        function copySubject() { return copyText(byId('subjectBox').value, 'Subject', byId('subjectBox')); }
     </script>
 </body>
-
 </html>
