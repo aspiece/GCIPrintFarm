@@ -19,7 +19,9 @@ This branch explores Frappe CRM (AGPL-3.0), ERPNext (GPL-3.0), and Node-RED (Apa
 6. Only after the test site works, implement the authenticated, operator-approved bridge and a unique custom external order/job key at the database level. Resolve existing CRM/customer records by stable identifiers; never create duplicates on retry. An approved order produces one draft, retries retrieve it, conflicting changes require review, and an administrator approves submission manually. Verify denied direct endpoint requests, role permissions, cross-site access, duplicate handling, invalid/tampered input, tax exemptions, changed pricing, payment reconciliation and backup/restore. No real invoice, charge, external message or production deployment until separately approved.
 
 ## Status / evidence
-- Synthetic transformation and validation tests are included. Local runtime and actual Frappe API, accounting setup, client login, Node-RED visual import and production integration are separate acceptance gates. No claim that they have passed until executed.
+- 2026-12-26: Ran `node crm-pilot/test-flow.cjs` on Node.js 24.24.0: all 18 tests passed, including pricing parity, draft-only, deterministic job key, validation, and no network nodes.
+- Installed official npm `node-red@5.0.12` in an isolated test directory (Apache-2.0; Node >=22.9). Headless runtime smoke test used a temporary auto-inject copy, editor and HTTP endpoints disabled. Node-RED started flows, emitted TEST-0001 draft proposals, and computed $27.86; process stopped after test. Importable repository flow remains manual-trigger only.
+- Frappe CRM/ERPNext server, actual REST API, accounting setup, client login, visual import and production integration have NOT been tested. Current cloud machine has Node but no Docker, Podman, MariaDB or Redis executables installed. A suitable isolated Frappe host is the next gate; do not deploy a demo or expose public endpoints.
 - Current public site and payment link are intentionally untouched.
 - No personal identifiers, credentials or dataset copies belong in this folder.
 
