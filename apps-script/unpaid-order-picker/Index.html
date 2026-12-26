@@ -179,7 +179,7 @@
                 </div>
                 <button type="button" class="btn btn--primary invoice-primary mt-3" id="loadQueueOrder" disabled>Use selected order</button>
                 <p class="form-help" id="queueOrderStatus" role="status" aria-live="polite">Checking the order sheet. You can enter a ticket manually at any time.</p>
-                <p class="form-help">Ticket, project description and recorded quantity are filled in. Paid or cancelled orders are excluded. Confirm the details before generating an invoice.</p>
+                <p class="form-help">Ticket, project description and recorded quantity are filled in. Approved operators can also load the customer name and email. Confirm all details before generating an invoice.</p>
               </div>
             </div>
             <div class="form-section">
@@ -524,6 +524,25 @@
                 byId('refreshQueue').disabled=false;updateDashboard(result);
             }).withFailureHandler(failed).listUnpaidOrders();
         }
+        let customerRequestId=0;
+        function fetchSelectedCustomer(id){
+            const request=++customerRequestId;
+            if(typeof google==='undefined'||!google.script||!google.script.run)return;
+            const stillSelected=()=>request===customerRequestId&&byId('ticketNumber').value.trim().toUpperCase()===id&&byId('queueOrder').value===id;
+            google.script.run.withSuccessHandler(result=>{
+                if(!stillSelected())return;
+                if(!result||!result.allowed){byId('queueOrderStatus').textContent='Loaded '+id+'. Enter the customer name and email manually.';return;}
+                // Never overwrite a value the operator typed while the private lookup was running.
+                if(byId('clientName').value.trim()||byId('clientEmail').value.trim())return;
+                if(typeof result.name==='string'&&result.name&&typeof result.email==='string'&&result.email){
+                    byId('clientName').value=result.name;byId('clientEmail').value=result.email;
+                    calculateTotal();
+                }
+                byId('queueOrderStatus').textContent=result.message||'Confirm customer details before sending.';
+            }).withFailureHandler(()=>{
+                if(stillSelected())byId('queueOrderStatus').textContent='Customer details could not be loaded. Enter them manually or contact the lab administrator.';
+            }).getOrderCustomer(id);
+        }
         function useQueueOrder() {
             const job=availableQueueJobs.get(byId('queueOrder').value);
             if(!job)return;
@@ -535,11 +554,11 @@
             byId('quantity').value=Number.isInteger(job.quantity)&&job.quantity>0?String(job.quantity):'1';byId('designFee').checked=false;byId('taxExempt').checked=false;
             byId('ticketNumber').value=job.id;byId('printDescription').value=job.project;
             calculateTotal();
-            byId('queueOrderStatus').textContent='Loaded '+job.id+'. Enter the customer name, email and actual print details; confirm quantity.';
-            byId('clientName').focus();
+            byId('queueOrderStatus').textContent='Loaded '+job.id+'. Checking whether customer autofill is available…';
+            byId('clientName').focus();fetchSelectedCustomer(job.id);
         }
         byId('queueOrder').addEventListener('input',event=>event.stopPropagation());
-        byId('queueOrder').addEventListener('change',event=>{event.stopPropagation();byId('loadQueueOrder').disabled=!availableQueueJobs.has(byId('queueOrder').value);});
+        byId('queueOrder').addEventListener('change',event=>{customerRequestId++;event.stopPropagation();byId('loadQueueOrder').disabled=!availableQueueJobs.has(byId('queueOrder').value);});
         byId('refreshQueue').addEventListener('click',refreshInvoiceQueue);
         byId('loadQueueOrder').addEventListener('click',useQueueOrder);
         // Manual entry remains available even when the order service is unavailable.
@@ -551,7 +570,7 @@
 
         function resetForm() {
             if (confirm('Reset the form?')) {
-                byId('invoiceForm').reset();
+                customerRequestId++;byId('invoiceForm').reset();
                 byId('loadQueueOrder').disabled=true;
                 calculateTotal();
                 byId('clientName').focus();
