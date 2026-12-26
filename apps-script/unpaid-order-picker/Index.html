@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <base target="_top">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Create a GCI 3D Print Lab invoice, review itemized charges and prepare payment instructions." />
@@ -65,7 +66,7 @@
     }
   </style>
 </head>
-<body data-page="invoice">
+<body data-page="invoice" data-operator-email="<?= operatorEmail ?>">
   <a class="skip-link" href="#main">Skip to main content</a>
   <nav class="site-nav" aria-label="Main navigation">
     <div class="nav-container">
@@ -108,6 +109,7 @@
             <p class="invoice-kicker">Step 1</p>
             <h2 id="details-heading" class="invoice-section-heading">Invoice details</h2>
             <p class="invoice-required">Fields marked * are required.</p>
+            <p class="invoice-required">Preparing this invoice as <strong id="operator-email"><?= operatorEmail ?></strong>. Send from your school email account and keep every required CC.</p>
             <div class="form-section">
               <h3 class="form-section-title">Choose an order not marked Paid (optional)</h3>
               <div class="form-group">
@@ -308,6 +310,7 @@
         'use strict';
         // Only this confirmed school-owned eFunds destination. Never include payer data or amounts in its URL.
         const OPERATOR_TEST = <?!= pilotMode ? 'true' : 'false' ?>;
+        const OPERATOR_EMAIL = document.body.dataset.operatorEmail;
         const PAYMENT_URL = OPERATOR_TEST ? 'https://example.invalid/test-payment-disabled' : 'https://payments.efundsforschools.com/v3/districts/56317/add-to-cart/3B3KtRq8LrG2%7c78zzRKCjcG78%7cgeneral-item';
         const INVOICE_CC = OPERATOR_TEST ? ['test-cc@example.invalid'] : ["aspiece@geneseeisd.org","bpuro@geneseeisd.org","kmitchell@geneseeisd.org","cjones@geneseeisd.org","dcascarelli@geneseeisd.org"];
         const byId = id => document.getElementById(id);
@@ -485,6 +488,8 @@
                 '',
                 'Ticket #: ' + ticket,
                 'Date: ' + new Date().toLocaleDateString(),
+                'Prepared by: ' + OPERATOR_EMAIL,
+                'Prepared at: ' + new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',dateStyle:'medium',timeStyle:'short'}).format(new Date()) + ' ET',
                 '',
                 'Client: ' + client,
                 'Email: ' + email,
