@@ -12,3 +12,6 @@ TEST: all data fictional, no live spreadsheet lookup, email/payment links and pa
 LIVE: read-only batchGet of B:C and I:J only; no permissions changes, no paid marking, no invoice or order writes. Operator manually enters customer and actual print details. The existing eFunds/QR/email handoff works as in the public standalone generator. Marking an order Paid remains a separate staff-verified workflow. Because the existing sheet allows link-based editing, its billing statuses must be staff reviewed; the app doesn't resolve the existing link-sharing risk.
 
 Tests: node tests/unpaid-orders.test.cjs; Playwright tests/unpaid-order-picker.browser.cjs uses mocked authorized TEST results with no actual spreadsheet/network access. This package remains staged until real Google school authentication is verified.
+
+## Operator attribution
+The signed-in user's verified email is injected server-side (fictional identity in TEST). Each invoice preview and email draft includes Prepared by and the Eastern Time preparation timestamp. This is not evidence of sending. The actual sender and CC are verified in the delivered email; a future separate private audit log should track draft opened and staff-confirmed sent separately. No additional OAuth scopes are required for attribution.
