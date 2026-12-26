@@ -1,0 +1,27 @@
+# CRM and invoicing pilot (development only)
+
+This branch explores Frappe CRM (AGPL-3.0), ERPNext (GPL-3.0), and Node-RED (Apache-2.0) as a reusable, self-hosted business backend, starting with a fictional 3D print order. It is not connected to the GCI Print Farm website, its operator sheets, district payment provider, or any live school record.
+
+## Why this architecture
+
+- Frappe CRM: track contacts, leads, deals and follow-ups.
+- ERPNext: quotations, draft Sales Invoices, approved invoicing, accounts receivable and reconciled Payment Entries. The district payment method remains authoritative for school payments. Do not replace it or mark an invoice paid based on a browser redirect.
+- Node-RED: controlled automation between systems; this initial flow only generates proposals from synthetic data. AI is optional for drafting follow-ups or summarizing non-sensitive jobs, not pricing, tax determination, authorization, issuing invoices or posting payments.
+- Keep GCI data on district-approved infrastructure. A personal/commercial deployment must be a distinct environment with no school data. Separate business tenants by database/site, API credentials, storage, backups and access roles. Before real connection, require school/district authorization, validated auth, cross-tenant denial tests and retention policy.
+
+## First working vertical slice
+
+1. Import `flows.json` into a **local/private** Node-RED instance. The flow has an inject button for a fictional approved job, strict validation, a draft proposal function, a catch node, and private debug preview. No network, email, external calls or automatic triggers. Do not expose the flow editor.
+2. Click the inject node for TEST-0001. Expected: 2 identical items, 2.5 hr each, 150 g each, design fee enabled. Machine/setup $11.50, material $6.00, design $10.00, subtotal $27.50, test material tax $0.36, total $27.86. It emits a proposed CRM Lead, an ERPNext-shaped draft Sales Invoice (docstatus 0), expected cents, a stable external job key and reviewRequired.
+3. Run `node crm-pilot/test-flow.cjs` in the repository root (Node.js current supported LTS). Tests exercise the actual function node using the existing `print-pricing.js` helper as a comparison. The snapshot applies the existing site rates ($1.50/hr, $2 setup/item, $20/kg, optional $5 design/item, 6% materials tax for non-exempt jobs), not new policy or tax advice. Line-level cents are rounded separately; legacy display precision may cause a one-cent difference for fractional inputs. Before production agree on and test the district-approved rounding and tax policy.
+4. Set up an isolated local (synthetic-only) ERPNext/Frappe CRM site using the [official Frappe Docker guidance](https://github.com/frappe/frappe_docker). Start with the disposable ERPNext demo (`pwd.yml`) only for testing; it does not support adding custom apps. For both CRM and ERPNext, use the official compatible custom image setup and matching app/framework release versions pinned at install. No default passwords or open ports on any public server. Use the [Node-RED project](https://github.com/node-red/node-red) official self-host install instructions. These steps require a suitable host with Docker or a supported Frappe stack; the offline flow is independent of Docker.
+5. In a private sandbox, configure a fictional company, preapproved test customer, non-stock service items and test tax/account settings. The proposed identifiers are placeholders. Confirm the ERPNext API schema and actual calculated amounts on that sandbox before enabling any API call; use a dedicated minimally privileged API user with tokens only on the server. [REST documentation](https://docs.frappe.io/framework/user/en/api/rest). Never post credentials in public JavaScript.
+6. Only after the test site works, implement the authenticated, operator-approved bridge and a unique custom external order/job key at the database level. Resolve existing CRM/customer records by stable identifiers; never create duplicates on retry. An approved order produces one draft, retries retrieve it, conflicting changes require review, and an administrator approves submission manually. Verify denied direct endpoint requests, role permissions, cross-site access, duplicate handling, invalid/tampered input, tax exemptions, changed pricing, payment reconciliation and backup/restore. No real invoice, charge, external message or production deployment until separately approved.
+
+## Status / evidence
+- Synthetic transformation and validation tests are included. Local runtime and actual Frappe API, accounting setup, client login, Node-RED visual import and production integration are separate acceptance gates. No claim that they have passed until executed.
+- Current public site and payment link are intentionally untouched.
+- No personal identifiers, credentials or dataset copies belong in this folder.
+
+## License notes
+[CRM license](https://github.com/frappe/crm/blob/develop/LICENSE), [ERPNext license](https://github.com/frappe/erpnext/blob/develop/license.txt), [Node-RED license](https://github.com/node-red/node-red/blob/main/LICENSE). These projects allow commercial use subject to their terms, including source-sharing obligations for some modifications/distribution/network use. Check extensions, branding and dependency/model licenses before commercialization. Services and infrastructure can still cost money. Do not include commercial-only modules or infringe trademarks.
