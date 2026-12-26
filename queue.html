@@ -3,18 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Live print queue for the GCI 3D Print Lab — view job status by ID. No names or personal information displayed." />
-  <title>Live Print Queue | GCI 3D Print Lab</title>
+  <meta name="description" content="School sign-in for GCI Print Lab invoicing and public customer payment access." />
+  <title>Order and Invoice Information | GCI 3D Print Lab</title>
   <link rel="stylesheet" href="theme.css" />
   <script src="site.js" defer></script>
-  <script src="lab-settings.js" defer></script>
-  <script src="print-workflow.js" defer></script>
+  <style>
+    .invoice-hero { padding: var(--space-10) 0; }
+    .invoice-hero .hero__subtitle { margin-bottom: 0; }
+    .invoice-entry { padding: var(--space-10) 0 var(--space-16); }
+    .invoice-entry-grid { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: var(--space-6); align-items: start; }
+    .invoice-entry-grid > * { min-width: 0; }
+    .invoice-entry h2 { font-size: var(--text-xl); margin-bottom: var(--space-3); }
+    .invoice-entry p { margin-bottom: var(--space-4); }
+    .invoice-entry .btn { white-space: normal; line-height: 1.4; }
+    .invoice-primary { background: var(--color-primary-dark); color: #fff; border-color: var(--color-primary-dark); }
+    .invoice-primary:hover, .invoice-primary:visited { color: #fff; }
+    .invoice-primary:hover { background: #004f78; border-color: #004f78; }
+    [data-theme="high-contrast"] .invoice-primary { background: #00c8ff; color:#000; border-color:#00c8ff; }
+    [data-theme="high-contrast"] .invoice-primary:hover, [data-theme="high-contrast"] .invoice-primary:visited { color:#000; }
+    .invoice-note { font-size: var(--text-sm); color: var(--color-text-muted); }
+    .payment-qr { margin: var(--space-5) 0; text-align: center; }
+    .payment-qr img { display: block; width: 212px; max-width:100%; height:auto; margin: var(--space-3) auto; background:#fff; image-rendering:pixelated; }
+    .payment-qr figcaption { font-weight:700; }
+    @media(max-width:760px) {
+      .invoice-entry-grid { grid-template-columns: minmax(0,1fr); }
+      .invoice-entry .btn { width:100%; }
+      .invoice-hero,.invoice-entry { padding:var(--space-8) 0; }
+    }
+  </style>
 </head>
-<body>
-
+<body data-page="invoice">
   <a class="skip-link" href="#main">Skip to main content</a>
-
-  <!-- ── Navigation ── -->
   <nav class="site-nav" aria-label="Main navigation">
     <div class="nav-container">
       <a href="/" class="nav-brand" aria-label="GCI 3D Print Lab – Home">
@@ -31,7 +50,7 @@
         <li><a href="/training/" class="nav-link">Training</a></li>
         <li><a href="/print-farm.html" class="nav-link">Print Farm</a></li>
         <li><a href="/requests.html" class="nav-link">Request a Print</a></li>
-        <li><a href="/queue.html" class="nav-link">Print Queue</a></li>
+        <li><a href="/Invoice_Generator.html" class="nav-link">Invoices &amp; Payments</a></li>
         <li><a href="/resources.html" class="nav-link">Resources</a></li>
         <li><a href="/projects.html" class="nav-link">Projects</a></li>
         <li><a href="/instructor.html" class="nav-link">Instructor</a></li>
@@ -39,152 +58,10 @@
       </ul>
     </div>
   </nav>
-
   <main id="main" tabindex="-1">
-
-    <!-- ── Page Hero ── -->
-    <section class="hero" aria-labelledby="page-hero-title">
-      <div class="container">
-        <div class="hero__content">
-          <p class="hero__eyebrow">
-            <span aria-hidden="true">📊</span> Public Queue
-          </p>
-          <h1 class="hero__title" id="page-hero-title">
-            Live<br><span class="highlight">Print Queue</span>
-          </h1>
-          <p class="hero__subtitle">
-            Find your job by ID. Names, emails, and file links are not shown.
-          </p>
-          <div class="hero__actions">
-            <a href="/requests.html" class="btn btn--primary btn--lg">Submit a Request →</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-
-
-    <!-- ── Queue Section ── -->
-    <section class="section" aria-labelledby="queue-heading" id="queue-section">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-eyebrow">Active Jobs</p>
-          <h2 class="section-title" id="queue-heading">Print Job Status</h2>
-          <p class="section-subtitle">Updates every 60 seconds.</p>
-        </div>
-
-        <!-- Toolbar: filters + refresh controls -->
-        <div class="queue-toolbar">
-          <div class="queue-filters" role="group" aria-label="Filter by status">
-            <button class="queue-filter-btn active" data-filter="all" aria-pressed="true">All</button>
-            <button class="queue-filter-btn" data-filter="Waiting" aria-pressed="false">Waiting</button>
-            <button class="queue-filter-btn" data-filter="Printing" aria-pressed="false">Printing</button>
-            <button class="queue-filter-btn" data-filter="Complete" aria-pressed="false">Complete</button>
-            <button class="queue-filter-btn" data-filter="Ready for Pickup" aria-pressed="false">Ready for Pickup</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:var(--space-4);">
-            <span id="queue-last-updated" class="queue-meta" aria-live="polite" aria-atomic="true"></span>
-            <button id="queue-refresh-btn" class="btn btn--secondary btn--sm" aria-label="Refresh the print queue">
-              ↻ Refresh
-            </button>
-          </div>
-        </div>
-
-        <!-- Loading state -->
-        <div id="queue-loading" class="queue-state card" aria-live="polite" aria-busy="true">
-          <span class="queue-state__icon" aria-hidden="true">⏳</span>
-          <p class="queue-state__title">Loading queue…</p>
-          <p style="color:var(--color-text-muted);font-size:var(--text-sm);">Fetching current job data from the lab system.</p>
-        </div>
-
-        <!-- Empty state -->
-        <div id="queue-empty" class="queue-state card" hidden aria-live="polite">
-          <span class="queue-state__icon" aria-hidden="true">📭</span>
-          <p class="queue-state__title">No jobs in queue</p>
-          <p style="color:var(--color-text-muted);font-size:var(--text-sm);max-width:380px;margin:0 auto var(--space-5);">
-            The print queue is currently empty, or no jobs match the selected filter.
-          </p>
-          <a href="/requests.html" class="btn btn--primary btn--sm">Submit a Print Request →</a>
-        </div>
-
-        <!-- Error state -->
-        <div id="queue-error" class="queue-state card" hidden aria-live="assertive">
-          <span class="queue-state__icon" aria-hidden="true">⚠️</span>
-          <p class="queue-state__title">Could not load queue</p>
-          <p class="queue-state__body" style="color:var(--color-text-muted);font-size:var(--text-sm);">
-            Unable to load the queue. Please try again later.
-          </p>
-          <button id="queue-refresh-btn-error" class="btn btn--secondary btn--sm" style="margin-top:var(--space-4);"
-            aria-label="Try to reload the queue">↻ Try Again</button>
-        </div>
-
-        <!-- Queue table -->
-        <div id="queue-table-container" class="table-responsive" hidden>
-          <table class="table" aria-label="Current print job queue">
-            <thead>
-              <tr>
-                <th scope="col">Job ID</th>
-                <th scope="col">Project Type</th>
-                <th scope="col">Status</th>
-                <th scope="col">Printer Assigned</th>
-                <th scope="col">Ready for Pickup</th>
-              </tr>
-            </thead>
-            <tbody>
-              <!-- Populated by print-workflow.js -->
-            </tbody>
-          </table>
-        </div>
-
-      </div>
-    </section>
-
-    <!-- ── Status Key ── -->
-    <section class="section section--alt" aria-labelledby="status-key-heading">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-eyebrow">Reference</p>
-          <h2 class="section-title" id="status-key-heading">Status Key</h2>
-          <p class="section-subtitle">What each queue status means for your job.</p>
-        </div>
-        <div class="grid-2">
-          <div class="card">
-            <div class="d-flex items-center gap-3" style="margin-bottom:var(--space-3);">
-              <span class="badge badge--waiting">Waiting</span>
-            </div>
-            <h3 class="card__title" style="font-size:var(--text-base);">Waiting</h3>
-            <p class="card__body">Approved and waiting for a printer.</p>
-          </div>
-          <div class="card">
-            <div class="d-flex items-center gap-3" style="margin-bottom:var(--space-3);">
-              <span class="badge badge--printing">Printing</span>
-            </div>
-            <h3 class="card__title" style="font-size:var(--text-base);">Printing</h3>
-            <p class="card__body">Printing on the assigned printer.</p>
-          </div>
-          <div class="card">
-            <div class="d-flex items-center gap-3" style="margin-bottom:var(--space-3);">
-              <span class="badge badge--complete">Complete</span>
-            </div>
-            <h3 class="card__title" style="font-size:var(--text-base);">Complete</h3>
-            <p class="card__body">Printing finished; awaiting inspection.</p>
-          </div>
-          <div class="card">
-            <div class="d-flex items-center gap-3" style="margin-bottom:var(--space-3);">
-              <span class="badge badge--pickup">Ready for Pickup</span>
-            </div>
-            <h3 class="card__title" style="font-size:var(--text-base);">Ready for Pickup</h3>
-            <p class="card__body">Inspected and ready to collect during lab hours.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-
-
-  </main>
-
-  <!-- ── Footer ── -->
+  <section class="hero invoice-hero"><div class="container"><div class="hero__content"><p class="hero__eyebrow">GCI Print Lab</p><h1 class="hero__title">Order &amp; invoice information</h1><p class="hero__subtitle">The public print-status queue is no longer part of ordering. Keep your order ticket and watch for the helpdesk's email.</p></div></div></section>
+  <section class="invoice-entry section--alt"><div class="container invoice-entry-grid"><section class="card"><h2>Place an order</h2><p>Submit a request and retain the confirmation ticket number.</p><a class="btn btn--primary" href="/requests.html">Request a print</a></section><section class="card"><h2>Invoices and payments</h2><p>Use your invoice amount and ticket to pay through eFunds. School operators can sign in to generate invoices.</p><a class="btn btn--secondary" href="/Invoice_Generator.html">Invoices &amp; payments</a></section></div></section>
+</main>
   <footer class="site-footer" aria-label="Site footer">
     <div class="container">
       <div class="footer-grid">
@@ -199,11 +76,11 @@
           <p class="footer-heading">Training</p>
           <ul class="footer-links">
             <li><a href="/training/">Training Home</a></li>
-            <li><a href="/training/day1.html">Day 1 – Foundations</a></li>
-            <li><a href="/training/day2.html">Day 2 – Model to Print</a></li>
-            <li><a href="/training/day3.html">Day 3 – Design</a></li>
-            <li><a href="/training/day4.html">Day 4 – Logo Keychain</a></li>
-            <li><a href="/training/day5.html">Day 5 – Run the Lab</a></li>
+            <li><a href="training/day1.html">Day 1 – Foundations</a></li>
+            <li><a href="training/day2.html">Day 2 – Model to Print</a></li>
+            <li><a href="training/day3.html">Day 3 – Design</a></li>
+            <li><a href="training/day4.html">Day 4 – Logo Keychain</a></li>
+            <li><a href="training/day5.html">Day 5 – Run the Lab</a></li>
           </ul>
         </div>
         <div>
@@ -211,9 +88,9 @@
           <ul class="footer-links">
             <li><a href="/print-farm.html">Print Farm</a></li>
             <li><a href="/requests.html">Submit a Request</a></li>
-            <li><a href="/queue.html">Print Queue</a></li>
+            <li><a href="/Invoice_Generator.html">Invoices &amp; Payments</a></li>
             <li><a href="/resources.html">Resources</a></li>
-            <li><a href="/training/glossary.html">Glossary</a></li>
+            <li><a href="training/glossary.html">Glossary</a></li>
           </ul>
         </div>
         <div>
@@ -235,16 +112,6 @@
     </div>
   </footer>
 
-  <script>
-    // Wire the "Try Again" button in error state to the same refresh handler
-    document.addEventListener('DOMContentLoaded', function () {
-      var errBtn = document.getElementById('queue-refresh-btn-error');
-      var mainBtn = document.getElementById('queue-refresh-btn');
-      if (errBtn && mainBtn) {
-        errBtn.addEventListener('click', function () { mainBtn.click(); });
-      }
-    });
-  </script>
 
 </body>
 </html>

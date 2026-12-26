@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Instructor resources for the GCI 3D Print Lab — helpdesk workflow, queue management, file review checklist, and class documents." />
+  <meta name="description" content="Instructor resources for the GCI 3D Print Lab — helpdesk workflow, order management, file review checklist, and class documents." />
   <title>Instructor Resources | GCI 3D Print Lab</title>
   <link rel="stylesheet" href="theme.css" />
   <script src="site.js" defer></script>
@@ -29,7 +29,7 @@
         <li><a href="/training/" class="nav-link">Training</a></li>
         <li><a href="/print-farm.html" class="nav-link">Print Farm</a></li>
         <li><a href="/requests.html" class="nav-link">Request a Print</a></li>
-        <li><a href="/queue.html" class="nav-link">Print Queue</a></li>
+        <li><a href="/Invoice_Generator.html" class="nav-link">Invoices &amp; Payments</a></li>
         <li><a href="/resources.html" class="nav-link">Resources</a></li>
         <li><a href="/projects.html" class="nav-link">Projects</a></li>
         <li><a href="/instructor.html" class="nav-link">Instructor</a></li>
@@ -51,7 +51,7 @@
             Instructor<br><span class="highlight">Resources</span>
           </h1>
           <p class="hero__subtitle">
-            Helpdesk workflow guides, queue management reference, class documents, and
+            Helpdesk workflow guides, invoicing reference, class documents, and
             tools for managing the GCI 3D Print Lab.
           </p>
           <div class="hero__actions">
@@ -69,8 +69,7 @@
           <p class="section-eyebrow">Helpdesk Overview</p>
           <h2 class="section-title" id="helpdesk-roles-heading">Roles &amp; Responsibilities</h2>
           <p class="section-subtitle">
-            Helpdesk students act as lab operators — reviewing files, managing the queue,
-            monitoring printers, and supporting other students.
+            Helpdesk students review incoming orders, prepare invoices, and support customers.
           </p>
         </div>
         <div class="grid-3">
@@ -79,16 +78,12 @@
             <h3 class="card__title">File Review</h3>
             <p class="card__body">
               Review incoming student submissions for correct file naming, proper scale,
-              print plate placement, and appropriate support structure. Approve or flag before adding to the queue.
+              print plate placement, and appropriate support structure. Confirm details or contact the customer for clarification.
             </p>
           </div>
           <div class="card card--accent">
             <div class="card__icon" aria-hidden="true">📊</div>
-            <h3 class="card__title">Queue Management</h3>
-            <p class="card__body">
-              Update job statuses in the Google Sheet as jobs move through the workflow.
-              Ensure the live queue reflects current printer states in real time.
-            </p>
+            <h3 class="card__title">Order Management</h3><p class="card__body">Review incoming requests by ticket number and update the order and invoice stage.</p>
           </div>
           <div class="card card--accent">
             <div class="card__icon" aria-hidden="true">🖨️</div>
@@ -100,11 +95,7 @@
           </div>
           <div class="card card--accent">
             <div class="card__icon" aria-hidden="true">📦</div>
-            <h3 class="card__title">Pickup &amp; Handoff</h3>
-            <p class="card__body">
-              Inspect completed prints for quality. Mark jobs as "Ready for Pickup" in the queue.
-              Organize completed prints by Job ID for easy distribution.
-            </p>
+            <h3 class="card__title">Invoicing &amp; Payment</h3><p class="card__body">Prepare the invoice using a school account, confirm required CC recipients, and match payment to the ticket.</p>
           </div>
           <div class="card card--accent">
             <div class="card__icon" aria-hidden="true">🛠️</div>
@@ -132,7 +123,7 @@
         <div class="section-header">
           <p class="section-eyebrow">Helpdesk Workflow</p>
           <h2 class="section-title" id="review-checklist-heading">File Review Checklist</h2>
-          <p class="section-subtitle">Use this checklist when reviewing every student submission before adding it to the print queue.</p>
+          <p class="section-subtitle">Use this checklist when reviewing every student submission before confirming the order.</p>
         </div>
         <div class="grid-2">
           <div>
@@ -175,114 +166,21 @@
           <span class="alert__icon" aria-hidden="true">⚠️</span>
           <div>
             <strong>If a submission fails the review:</strong> Flag it in the Google Sheet with a status of
-            "Needs Revision" and add a note explaining what needs to be fixed. The student will resubmit
+            "Needs follow-up" and add a note explaining what needs to be fixed. The student will resubmit
             after correcting their file.
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ── Daily Workflow ── -->
+    <!-- Ordering and invoicing workflow -->
     <section class="section section--alt" aria-labelledby="daily-workflow-heading" id="daily-workflow">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-eyebrow">Day-to-Day Operations</p>
-          <h2 class="section-title" id="daily-workflow-heading">Daily Workflow</h2>
-        </div>
-        <div class="grid-2">
-          <div class="card">
-            <h3 class="card__title" style="margin-bottom:var(--space-4);">🌅 Start of Class</h3>
-            <ol class="step-list">
-              <li>Power on all assigned printers and verify they are ready</li>
-              <li>Check the Google Sheet for new student submissions</li>
-              <li>Review and approve pending files using the checklist above</li>
-              <li>Start any jobs that are cleared and ready</li>
-              <li>Update queue statuses: Submitted → Waiting → Printing</li>
-            </ol>
-          </div>
-          <div class="card">
-            <h3 class="card__title" style="margin-bottom:var(--space-4);">During Class</h3><ul class="feature-list">
-              <li>Check active prints every 10–15 minutes for quality issues</li>
-              <li>Watch for spaghetti failures on the first few layers</li>
-              <li>Verify filament is feeding properly from the AMS</li>
-              <li>Watch for clogged nozzles (grinding noise, no extrusion)</li>
-              <li>Check bed adhesion on the first layer before walking away</li>
-            </ul><h3 class="card__title" style="margin-bottom:var(--space-4);margin-top:var(--space-6);">🌇 End of Class</h3>
-            <ol class="step-list">
-              <li>Inspect any completed prints for quality</li>
-              <li>Mark completed jobs as "Complete" or "Ready for Pickup" in the sheet</li>
-              <li>Organize completed prints by Job ID in the pickup area</li>
-              <li>Remove failed prints and document the failure reason</li>
-              <li>Clear supports and scraps; wipe printer exteriors and surfaces</li>
-              <li>Check filament supplies and leave printers ready for the next class</li>
-              <li>Update the maintenance log if any issues occurred</li>
-            </ol>
-          </div>
-        </div>
-      </div>
+      <div class="container"><div class="section-header"><p class="section-eyebrow">Helpdesk operations</p><h2 class="section-title" id="daily-workflow-heading">Order and invoice workflow</h2><p class="section-subtitle">Only order and invoice progress is tracked. Use the same ticket number from request to payment.</p></div>
+      <div class="grid-2">
+        <div class="card"><h3 class="card__title">1. Review new orders</h3><ol class="step-list"><li>Check the ticket, customer, project and quantity.</li><li>Ask for clarification if details are missing.</li><li>When final charges are known, mark Ready to invoice.</li></ol></div>
+        <div class="card"><h3 class="card__title">2. Invoice and verify payment</h3><ol class="step-list"><li>Sign in with your school account and open the invoice generator.</li><li>Select the order, enter the actual charges, and review the email draft with every required CC.</li><li>Mark Invoice sent only after sending. Mark Paid only after verifying eFunds payment against the ticket and amount.</li></ol><a class="btn btn--primary mt-4" href="/Invoice_Generator.html">Open invoice generator</a></div>
+      </div></div>
     </section>
-
-    <!-- ── Queue Status Reference ── -->
-    <section class="section" aria-labelledby="queue-ref-heading" id="queue-reference">
-      <div class="container">
-        <div class="section-header">
-          <p class="section-eyebrow">Queue Management</p>
-          <h2 class="section-title" id="queue-ref-heading">Queue Status Meanings</h2>
-          <p class="section-subtitle">Update these statuses in the Google Sheet. They automatically appear on the public queue page.</p>
-        </div>
-        <div class="table-responsive">
-          <table class="table" aria-label="Queue status definitions">
-            <thead>
-              <tr>
-                <th scope="col">Status Value</th>
-                <th scope="col">Meaning</th>
-                <th scope="col">Who Sets It</th>
-                <th scope="col">Next Step</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><span class="badge badge--unknown">Submitted</span></td>
-                <td>New submission, not yet reviewed</td>
-                <td>Auto (Google Apps Script on submit)</td>
-                <td>Helpdesk reviews the file</td>
-              </tr>
-              <tr>
-                <td><span class="badge badge--amber">Needs Revision</span></td>
-                <td>File failed review — student must fix and resubmit</td>
-                <td>Helpdesk operator</td>
-                <td>Email notification is sent; student resubmits</td>
-              </tr>
-              <tr>
-                <td><span class="badge badge--waiting">Waiting</span></td>
-                <td>File approved, queued for printing</td>
-                <td>Helpdesk operator after approval</td>
-                <td>Assign to printer when available</td>
-              </tr>
-              <tr>
-                <td><span class="badge badge--printing">Printing</span></td>
-                <td>Actively printing on assigned printer</td>
-                <td>Helpdesk operator when print starts</td>
-                <td>Monitor for completion or failure</td>
-              </tr>
-              <tr>
-                <td><span class="badge badge--complete">Complete</span></td>
-                <td>Print finished, pending inspection</td>
-                <td>Helpdesk operator on print completion</td>
-                <td>Inspect quality, then set to Ready for Pickup</td>
-              </tr>
-              <tr>
-                <td><span class="badge badge--pickup">Ready for Pickup</span></td>
-                <td>Passed inspection, available to collect</td>
-                <td>Helpdesk operator after inspection</td>
-                <td>Student collects from pickup area</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
     <!-- ── Instructor Documents ── -->
     <section class="section section--alt" aria-labelledby="documents-heading" id="documents">
       <div class="container">
@@ -349,7 +247,7 @@
             <h3 class="card__title">Print System Setup</h3>
             <p class="card__body">
               Instructions for configuring the Google Apps Script backend, submission endpoints,
-              and queue spreadsheet.
+              and order spreadsheet.
             </p>
             <div style="margin-top:var(--space-4);">
               <a href="https://github.com/aspiece/GCIPrintFarm#google-apps-script-setup" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">
@@ -406,7 +304,7 @@
           <ul class="footer-links">
             <li><a href="/print-farm.html">Print Farm</a></li>
             <li><a href="/requests.html">Submit a Request</a></li>
-            <li><a href="/queue.html">Print Queue</a></li>
+            <li><a href="/Invoice_Generator.html">Invoices &amp; Payments</a></li>
             <li><a href="/resources.html">Resources</a></li>
             <li><a href="/training/glossary.html">Glossary</a></li>
           </ul>
