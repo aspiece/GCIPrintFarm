@@ -18,7 +18,7 @@ vm.runInContext(price,context);vm.runInContext(script,context);
 const run=src=>vm.runInContext(src,context);
 function fixture(){Object.assign(el.clientName,{value:'Demo <img src=x onerror=alert(1)>'});el.clientEmail.value='test@example.invalid';el.ticketNumber.value='TEST-0002';el.printTime.value='2.5';el.filamentGrams.value='150';el.quantity.value='2';el.designFee.checked=true;el.taxExempt.checked=false;el.printDescription.value='Fictional print';el.notes.value='<script>bad()</script>'}
 (async()=>{
- fixture();run('generateInvoice()');
+ fixture();events.input();assert.equal(el.estimateTotal.textContent,'$27.86');assert.equal(el.estimateMachine.textContent,'$11.50');assert.equal(el.estimateMaterial.textContent,'$6.00');assert.equal(el.estimateDesign.textContent,'$10.00');assert.equal(el.estimateTax.textContent,'$0.36');run('generateInvoice()');
  assert.equal(el.paymentAmount.value,'27.86');assert.equal(el.paymentReference.value,'Demo <img src=x onerror=alert(1)> | TEST-0002');
  assert.equal(el.emailSection.style.display,'block');assert.ok(el.invoiceBox.textContent.includes('TOTAL DUE: $27.86'));assert.ok(el.invoiceBox.textContent.includes('<script>bad()</script>'));
  assert.equal(el.invoiceBox.textContent,el.invoiceBoxPlain.value);assert.ok(el.invoiceBoxPlain.value.includes('2. Enter the amount: 27.86'));
@@ -26,14 +26,14 @@ function fixture(){Object.assign(el.clientName,{value:'Demo <img src=x onerror=a
  assert.equal(await run("copyPaymentField('paymentAmount','Amount')"),true);assert.equal(clipboard.at(-1),'27.86');
  assert.equal(await run("copyPaymentField('paymentReference','Name and ticket')"),true);assert.equal(clipboard.at(-1),el.paymentReference.value);
  assert.equal(await run('copyInvoice()'),true);assert.equal(clipboard.at(-1),el.invoiceBoxPlain.value);
- el.taxExempt.checked=true;events.change();assert.equal(el.emailSection.style.display,'none');assert.equal(el.paymentAmount.value,'');assert.equal(await run("copyPaymentField('paymentAmount','Amount')"),false);
+ el.taxExempt.checked=true;events.change();assert.equal(el.estimateTotal.textContent,'$27.50');assert.equal(el.emailSection.style.display,'none');assert.equal(el.paymentAmount.value,'');assert.equal(await run("copyPaymentField('paymentAmount','Amount')"),false);
  run('generateInvoice()');assert.equal(el.paymentAmount.value,'27.50');
  const fractional=run('invoicePricing(0.03,1,1,false,false)');assert.equal(fractional.total,2.07);assert.equal(fractional.subtotal,2.07);
  assert.throws(()=>run('invoicePricing(501,1,1,false,false)'));assert.throws(()=>run('invoicePricing(1,1,1.5,false,false)'));
  valid=false;run('generateInvoice()');assert.equal(el.emailSection.style.display,'none');assert.equal(el.paymentAmount.value,'');
  valid=true;fixture();run('generateInvoice()');context.navigator.clipboard.writeText=async()=>{throw Error('denied')};copied=false;
  assert.equal(await run("copyPaymentField('paymentAmount','Amount')"),false);assert.ok(el['payment-status'].textContent.includes('Copy unavailable'));
- assert.ok(!html.includes('no-cors'));assert.ok(!html.includes('sendToGoogleSheets'));assert.ok(!script.includes('innerHTML'));
+ el.quantity.value='0';events.input();assert.equal(el.estimateTotal.textContent,'Not available');assert.ok(el.estimateNote.textContent.includes('Enter valid'));assert.ok(!html.includes('no-cors'));assert.ok(!html.includes('sendToGoogleSheets'));assert.ok(!script.includes('innerHTML'));
  assert.ok(html.includes('rel="noopener noreferrer"'));assert.ok(html.includes('role="status"'));
- console.log('PASS: focused assertions covering price parity, copy fields, literal text, fixed eFunds URL, stale preview, validation, denied clipboard and no anonymous writes.');
+ console.log('PASS: focused assertions covering live breakdown, price parity, copy fields, literal text, fixed eFunds URL, stale preview, validation, denied clipboard and no anonymous writes.');
 })().catch(e=>{console.error(e);process.exitCode=1});
