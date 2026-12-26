@@ -33,8 +33,9 @@ function requireOperator_(c) {
 }
 function doGet() {
   try {
-    const c=config_();requireOperator_(c);
+    const c=config_();const operator=requireOperator_(c);
     const t=HtmlService.createTemplateFromFile('Index');
+    t.operatorEmail=c.mode==='TEST'?'test-operator@example.invalid':operator.email;
     t.pilotMode=c.mode==='TEST';
     return t.evaluate().setTitle('GCI Unpaid Order Invoice Generator');
   } catch(e) {
