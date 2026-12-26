@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Create a GCI 3D Print Lab invoice, review itemized charges and prepare payment instructions." />
+  <title>Open Order Invoice Pilot | GCI 3D Print Lab</title>
+  <link rel="stylesheet" href="theme.css" />
+  <script src="site.js" defer></script>
+  <style>
+    .invoice-hero { padding: var(--space-10) 0; }
+    .invoice-hero .hero__subtitle { margin-bottom: 0; }
+    .invoice-hero .hero__title { margin-bottom: var(--space-3); }
+    .invoice-stage { padding: var(--space-10) 0 var(--space-12); }
+    .invoice-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: var(--space-6); align-items: start; }
+    .invoice-layout > *, .invoice-review-grid > * { min-width: 0; }
+    .invoice-summary { position: sticky; top: calc(var(--nav-height) + var(--space-4)); }
+    .invoice-section-heading { font-size: var(--text-xl); font-weight: var(--font-bold); margin-bottom: var(--space-4); }
+    .invoice-kicker { color: var(--color-link); font-size: var(--text-xs); font-weight: var(--font-semi); letter-spacing: .07em; text-transform: uppercase; margin-bottom: var(--space-2); }
+    .invoice-required { font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-5); }
+    .invoice-total-row { margin-top: var(--space-3); padding: var(--space-4) 0 var(--space-2); display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); border-top: 1px solid var(--color-border-strong); }
+    .invoice-total-row strong { font-size: clamp(1.45rem,3vw,2rem); color: var(--color-link); overflow-wrap: anywhere; text-align: right; }
+    .invoice-total-row span { color: var(--color-text); font-weight: var(--font-semi); font-size: var(--text-sm); }
+    .invoice-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+    [hidden] { display: none !important; }
+    .invoice-actions .btn { flex: 1; white-space: normal; min-width: 0; line-height: 1.35; }
+        .invoice-actions .invoice-compose { flex-basis: 100%; }
+        .payment-qr { margin: var(--space-5) 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); text-align: center; }
+        .payment-qr img { display: block; width: 212px; max-width: 100%; height: auto; margin: 0 auto var(--space-3); background: #fff; image-rendering: pixelated; }
+        .payment-qr figcaption { font-weight: 700; margin-bottom: var(--space-2); }
+        .payment-qr .invoice-note { margin: 0 0 var(--space-3); }
+        .payment-qr a { display: inline-block; }
+    .invoice-primary { background: var(--color-primary-dark); color: #fff; border-color: var(--color-primary-dark); }
+    .invoice-primary:hover, .invoice-primary:visited { color: #fff; }
+    .invoice-primary:hover { background: #004f78; border-color: #004f78; }
+    [data-theme="high-contrast"] .invoice-primary { background: #00c8ff; color:#000; border-color:#00c8ff; }
+    [data-theme="high-contrast"] .invoice-primary:hover, [data-theme="high-contrast"] .invoice-primary:visited { color:#000; }
+    .invoice-review { padding: var(--space-10) 0 var(--space-16); border-top: 1px solid var(--color-border); }
+    .invoice-review-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--space-6); align-items: start; }
+    #review-heading { scroll-margin-top: calc(var(--nav-height) + var(--space-4)); }
+    #review-heading:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-sm); }
+    #invoiceBox { color: var(--color-text); background: var(--color-surface-2); white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font-size: var(--text-sm); font-family: var(--font-mono); line-height: 1.65; min-height: 200px; max-height: 520px; overflow-y: auto; }
+    #invoiceBox:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+    .payment-handoff .btn { width: 100%; white-space: normal; line-height: 1.35; }
+    .invoice-status { font-size: var(--text-sm); color: var(--color-text); margin: var(--space-3) 0; min-height: 1.2em; }
+    .invoice-note { font-size: var(--text-sm); color: var(--color-text-muted); }
+    .invoice-review-grid .form-group { margin-bottom: var(--space-4); }
+    .invoice-copy-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: var(--space-2); }
+    .invoice-copy-row .btn { white-space: normal; line-height: 1.35; }
+    @media (max-width: 900px) {
+      .invoice-layout, .invoice-review-grid { grid-template-columns: minmax(0, 1fr); }
+      .invoice-summary { position: static; }
+    }
+    @media (max-width: 540px) {
+      .invoice-hero, .invoice-stage, .invoice-review { padding: var(--space-8) 0; }
+      .invoice-layout .card, .invoice-review-grid .card { padding: var(--space-4); }
+      .invoice-actions .btn, .invoice-copy-row .btn { width: 100%; flex-basis: 100%; }
+      .invoice-copy-row { grid-template-columns: minmax(0,1fr); }
+      .invoice-layout .form-row { grid-template-columns: minmax(0,1fr); }
+    }
+  </style>
+</head>
+<body data-page="invoice">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <nav class="site-nav" aria-label="Main navigation">
+    <div class="nav-container">
+      <a href="/" class="nav-brand" aria-label="GCI 3D Print Lab – Home">
+        <span class="nav-brand-icon" aria-hidden="true">🖨️</span>
+        <span class="nav-brand-text">GCI <span>3D Print Lab</span></span>
+      </a>
+      <button class="nav-toggle" aria-expanded="false" aria-controls="nav-menu" aria-label="Open navigation menu">
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+      </button>
+      <ul class="nav-menu" id="nav-menu" role="list">
+        <li><a href="/" class="nav-link">Home</a></li>
+        <li><a href="/training/" class="nav-link">Training</a></li>
+        <li><a href="/print-farm.html" class="nav-link">Print Farm</a></li>
+        <li><a href="/requests.html" class="nav-link">Request a Print</a></li>
+        <li><a href="/queue.html" class="nav-link">Print Queue</a></li>
+        <li><a href="/resources.html" class="nav-link">Resources</a></li>
+        <li><a href="/projects.html" class="nav-link">Projects</a></li>
+        <li><a href="/instructor.html" class="nav-link">Instructor</a></li>
+        <li><a href="https://www.geneseelearninglab.com" class="nav-link nav-link--external" target="_blank" rel="noopener noreferrer">GeneseeLearningLab.com ↗</a></li>
+      </ul>
+    </div>
+  </nav>
+  <main id="main" tabindex="-1">
+    <section class="hero invoice-hero" aria-labelledby="page-title">
+      <div class="container">
+        <div class="hero__content">
+          <p class="hero__eyebrow">GCI Print Lab · TEST ONLY</p>
+          <h1 class="hero__title" id="page-title">3D Print <span class="highlight">Invoice Generator</span></h1>
+          <p class="hero__subtitle">Choose a fictional order, confirm actual print details, and practice the invoice workflow. No live orders, emails or payments are accessed.</p>
+        </div>
+      </div>
+    </section>
+    <section class="invoice-stage section--alt" aria-labelledby="details-heading">
+      <div class="container">
+        <form id="invoiceForm" class="invoice-layout">
+          <div class="card" id="formSection">
+            <p class="invoice-kicker">Step 1</p>
+            <h2 id="details-heading" class="invoice-section-heading">Invoice details</h2>
+            <p class="invoice-required">Fields marked * are required.</p>
+            <div class="form-section">
+              <h3 class="form-section-title">Choose a print order</h3>
+              <div class="form-group">
+                <label class="form-label" for="openOrder">Open order</label>
+                <select class="form-input" id="openOrder" required><option value="">Select an order</option></select>
+                <p class="form-help" id="orderHelp" role="status" aria-live="polite">Fictional orders only. Paid orders are excluded.</p>
+              </div>
+              <p class="invoice-note" id="billingState"></p><div class="form-group"><label class="form-label" for="pilotRole">Simulate access role</label><select class="form-input" id="pilotRole"><option value="staff">Staff</option><option value="operator">Student helpdesk operator</option></select><p class="form-help">Test toggle only. Live roles must be verified on the server from school accounts.</p></div>
+            </div>
+            <div class="form-section">
+              <h3 class="form-section-title">Client and ticket</h3>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="clientName">Client Name <span class="required">*</span></label>
+                  <input class="form-input" type="text" id="clientName" readonly required placeholder="Enter client name" autocomplete="name">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="clientEmail">Email Address <span class="required">*</span></label>
+                  <input class="form-input" type="email" id="clientEmail" readonly required placeholder="Enter email address" autocomplete="email">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="ticketNumber">Ticket Number <span class="required">*</span></label>
+                <input class="form-input" type="text" id="ticketNumber" readonly required placeholder="Enter ticket number" aria-describedby="ticketHelp">
+                <p class="form-help" id="ticketHelp">Use the existing print job or helpdesk ticket number.</p>
+              </div>
+            </div>
+            <div class="form-section">
+              <h3 class="form-section-title">Print details</h3>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="printTime">Print Time (hours) <span class="required">*</span></label>
+                  <input class="form-input" type="number" id="printTime" step="0.01" min="0" max="500" required aria-describedby="hoursHelp">
+                  <p class="form-help" id="hoursHelp">$1.50/hour + $2.00 setup per item</p>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="filamentGrams">Filament Used (grams) <span class="required">*</span></label>
+                  <input class="form-input" type="number" id="filamentGrams" step="1" min="0" max="100000" required aria-describedby="gramsHelp">
+                  <p class="form-help" id="gramsHelp">$20.00/kg + 6% tax on material</p>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="quantity">Quantity <span class="required">*</span></label>
+                <input class="form-input" type="number" id="quantity" step="1" min="1" max="1000" required aria-describedby="quantityHelp">
+                <p class="form-help" id="quantityHelp">All per-item charges are multiplied by quantity.</p>
+              </div>
+              <div class="form-checkbox-group">
+                <label class="form-checkbox-item" for="designFee">
+                  <input type="checkbox" id="designFee"><span><strong>Design fee:</strong> Add $5 per item when customization is required.</span>
+                </label>
+                <label class="form-checkbox-item" for="taxExempt">
+                  <input type="checkbox" id="taxExempt"><span><strong>Tax exempt:</strong> Select only for approved tax-exempt customers. Ask Mr. Spiece if unsure.</span>
+                </label>
+              </div>
+            </div>
+            <div class="form-section">
+              <h3 class="form-section-title">Project information</h3>
+              <div class="form-group">
+                <label class="form-label" for="printDescription">Print Description <span class="required">*</span></label>
+                <textarea class="form-textarea" id="printDescription" rows="3" required placeholder="Describe what was printed (e.g. robot arm, replacement part)"></textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="notes">Additional Notes (optional)</label>
+                <textarea class="form-textarea" id="notes" rows="2" placeholder="Any special notes"></textarea>
+              </div>
+            </div>
+          </div>
+          <aside class="card invoice-summary" aria-labelledby="estimate-heading">
+            <p class="invoice-kicker">Step 2</p>
+            <h2 class="invoice-section-heading" id="estimate-heading">Live price breakdown</h2>
+            <p class="invoice-note">Updates as you enter print details.</p>
+            <dl class="estimate-breakdown">
+              <div class="estimate-breakdown__row"><dt>Machine + setup</dt><dd><strong id="estimateMachine">$2.00</strong></dd></div>
+              <div class="estimate-breakdown__row"><dt>Material</dt><dd><strong id="estimateMaterial">$0.00</strong></dd></div>
+              <div class="estimate-breakdown__row"><dt>Design fee</dt><dd><strong id="estimateDesign">$0.00</strong></dd></div>
+              <div class="estimate-breakdown__row"><dt>Subtotal</dt><dd><strong id="estimateSubtotal">$2.00</strong></dd></div>
+              <div class="estimate-breakdown__row"><dt>Tax</dt><dd><strong id="estimateTax">$0.00</strong></dd></div>
+              <div class="invoice-total-row"><dt><span>Estimated total</span></dt><dd><strong id="estimateTotal" aria-live="polite" aria-atomic="true">$2.00</strong></dd></div>
+            </dl>
+            <p id="estimateNote" class="invoice-note mt-4">Review the invoice before sending. eFunds may add a separate convenience fee.</p>
+            <div class="invoice-actions" id="actionButtons">
+              <button type="submit" class="btn btn--primary invoice-primary" id="generateBtn">Generate Invoice</button>
+              <button type="button" class="btn btn--secondary" onclick="resetForm()" id="resetBtn">Reset</button>
+            </div>
+            <p class="form-help mt-4">Generating an invoice does not change billing status. Use the test ledger below to practice saving, issuing and recording verified receipts.</p>
+          </aside>
+        </form>
+      </div>
+    </section>
+    <section class="invoice-review" id="emailSection" style="display:none;" aria-labelledby="review-heading">
+      <div class="container">
+        <p class="invoice-kicker">Step 3</p>
+        <h2 class="section-title" id="review-heading" tabindex="-1">Review and share your invoice</h2>
+        <p class="section-subtitle mb-8">Check the details, then practice the billing workflow. No emails are sent or payments processed.</p>
+        <div class="invoice-review-grid">
+          <section class="card" aria-labelledby="email-heading">
+            <h3 class="invoice-section-heading" id="email-heading">Test invoice preview</h3>
+            <p class="invoice-note" id="ccSummary" style="overflow-wrap:anywhere"></p>
+            <div class="form-group">
+              <label class="form-label" for="subjectBox">Subject</label>
+              <textarea class="form-input" id="subjectBox" readonly rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="invoiceBox">Invoice content</label>
+              <pre id="invoiceBox" tabindex="0" role="region" aria-label="Invoice text preview"></pre>
+              <textarea id="invoiceBoxPlain" readonly hidden></textarea>
+            </div>
+            <div class="invoice-actions">
+              <button type="button" class="btn btn--primary invoice-primary invoice-compose" id="saveTestInvoice">Save test draft</button><a id="emailCompose" hidden aria-hidden="true"></a>
+              <button type="button" class="btn btn--secondary" onclick="copySubject()">Copy Subject</button>
+              <button type="button" class="btn btn--secondary" onclick="copyInvoice()">Copy Email</button>
+            </div>
+            <p class="invoice-note">Email sending is disabled in this pilot. Copy controls are for fictional examples only.</p>
+          </section>
+          <section class="card payment-handoff" aria-labelledby="payment-heading">
+            <h3 id="payment-heading" class="invoice-section-heading">Test payment tracking</h3>
+            <p class="invoice-note">In the live workflow the customer would pay through eFunds. A staff member verifies the receipt before recording it.</p>
+            <div class="form-group">
+              <label class="form-label" for="paymentAmount">Amount due (USD)</label>
+              <input class="form-input" id="paymentAmount" readonly inputmode="decimal" aria-describedby="payment-status">
+              <button type="button" class="btn btn--secondary" onclick="copyPaymentField('paymentAmount','Amount')">Copy amount</button>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="paymentReference">Name &amp; Ticket #</label>
+              <input class="form-input" id="paymentReference" readonly aria-describedby="payment-status">
+              <button type="button" class="btn btn--secondary" onclick="copyPaymentField('paymentReference','Name and ticket')">Copy name &amp; ticket</button>
+            </div>
+            <div class="form-group">
+              <button type="button" class="btn btn--primary invoice-primary" id="markTestIssued" disabled>Mark test invoice issued</button>
+              <p class="form-help">Only mark issued after an operator actually sends the invoice. In this pilot no email is sent.</p>
+              <label class="form-label" for="receiptRef">Test receipt reference</label>
+              <input class="form-input" id="receiptRef" placeholder="TEST-RECEIPT-001">
+              <label class="form-label" for="receiptAmount">Test amount received</label>
+              <input class="form-input" id="receiptAmount" type="number" min="0.01" step="0.01" placeholder="0.00">
+              <button type="button" class="btn btn--secondary" id="recordTestReceipt" disabled>Record verified test receipt</button>
+              <p id="testBalance" class="invoice-note" role="status" aria-live="polite">No saved draft.</p>
+            </div>
+            <a id="paymentLink" hidden aria-hidden="true"></a>
+            <p id="payment-status" role="status" aria-live="polite" class="invoice-status"></p>
+            <p class="invoice-note">Real eFunds payments and links are disabled in this fictional pilot.</p>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer" aria-label="Site footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="/" class="footer-brand" aria-label="GCI 3D Print Lab – Home">
+            <span class="footer-brand-icon" aria-hidden="true">🖨️</span>
+            GCI 3D Print Lab
+          </a>
+          <p class="footer-tagline">Student-operated 3D printing lab. Part of <a href="https://www.geneseelearninglab.com" target="_blank" rel="noopener noreferrer">GeneseeLearningLab.com</a>.</p>
+        </div>
+        <div>
+          <p class="footer-heading">Training</p>
+          <ul class="footer-links">
+            <li><a href="/training/">Training Home</a></li>
+            <li><a href="training/day1.html">Day 1 – Foundations</a></li>
+            <li><a href="training/day2.html">Day 2 – Model to Print</a></li>
+            <li><a href="training/day3.html">Day 3 – Design</a></li>
+            <li><a href="training/day4.html">Day 4 – Logo Keychain</a></li>
+            <li><a href="training/day5.html">Day 5 – Run the Lab</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Print System</p>
+          <ul class="footer-links">
+            <li><a href="/print-farm.html">Print Farm</a></li>
+            <li><a href="/requests.html">Submit a Request</a></li>
+            <li><a href="/queue.html">Print Queue</a></li>
+            <li><a href="/resources.html">Resources</a></li>
+            <li><a href="training/glossary.html">Glossary</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Site</p>
+          <ul class="footer-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/projects.html">Projects</a></li>
+            <li><a href="/instructor.html">Instructor</a></li>
+            <li><a href="https://www.geneseelearninglab.com" target="_blank" rel="noopener noreferrer">GeneseeLearningLab.com ↗</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p class="footer-copyright">© 2025 GCI 3D Print Lab · <a href="https://www.geneseelearninglab.com" target="_blank" rel="noopener noreferrer">GeneseeLearningLab.com</a></p>
+        <div class="footer-meta-links">
+          <a href="https://github.com/aspiece/GCIPrintFarm" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+    <script src="print-pricing.js"></script>
+    <script>
+        'use strict';
+        // Only this confirmed school-owned eFunds destination. Never include payer data or amounts in its URL.
+        const PAYMENT_URL = 'https://example.invalid/test-payment-disabled';
+        const INVOICE_CC = ['test-cc@example.invalid'];
+        const byId = id => document.getElementById(id);
+        let generated = false;
+        byId('ccSummary').textContent = 'CC: ' + INVOICE_CC.join(', ');
+
+        // Match the school-owned test ledger: round each charge to cents, then tax the rounded material line.
+        function invoicePricing(hours, grams, quantity, design, exempt) {
+            const scaled = value => Math.round(value * 100);
+            const round = value => Math.round(value + 1e-8);
+            if (!Number.isFinite(hours) || hours < 0 || hours > 500 ||
+                !Number.isFinite(grams) || grams < 0 || grams > 100000 ||
+                !Number.isInteger(quantity) || quantity < 1 || quantity > 1000 ||
+                Math.abs(hours * 100 - scaled(hours)) > 1e-7 ||
+                Math.abs(grams * 100 - scaled(grams)) > 1e-7) throw Error('Review hours, grams, and quantity.');
+            const rates = window.PrintPricing.RATES;
+            const machine = round((scaled(hours) * rates.serviceRatePerHour + rates.setupFee * 100) * quantity);
+            const material = round(scaled(grams) * rates.materialRatePerKg / 1000 * quantity);
+            const fee = design ? round(rates.designFee * 100 * quantity) : 0;
+            const subtotal = machine + material + fee;
+            const tax = exempt ? 0 : round(material * rates.salesTaxRate);
+            return {machineCost: machine / 100, materialCost: material / 100, additionalFees: fee / 100,
+                subtotal: subtotal / 100, salesTax: tax / 100, total: (subtotal + tax) / 100};
+        }
+
+        function invalidatePreview() {
+            generated = false;
+            byId('emailSection').style.display = 'none';
+            for (const id of ['subjectBox', 'invoiceBoxPlain', 'paymentAmount', 'paymentReference']) byId(id).value = '';
+            byId('invoiceBox').textContent = '';
+            byId('emailCompose').removeAttribute('href');
+            byId('payment-status').textContent = '';
+        }
+
+        function updateEstimate() {
+            const entries = ['printTime', 'filamentGrams', 'quantity'].map(id => byId(id).value);
+            const fields = {estimateMachine:'machineCost', estimateMaterial:'materialCost', estimateDesign:'additionalFees',
+                estimateSubtotal:'subtotal', estimateTax:'salesTax', estimateTotal:'total'};
+            let pricing;
+            try {
+                if (entries.some(value => value.trim() === '')) throw Error('Incomplete');
+                if (Number(entries[1]) % 1 !== 0) throw Error('Use whole grams');
+                pricing = invoicePricing(Number(entries[0]), Number(entries[1]), Number(entries[2]),
+                    byId('designFee').checked, byId('taxExempt').checked);
+            } catch (_) {
+                for (const id of Object.keys(fields)) byId(id).textContent = 'Not available';
+                byId('estimateNote').textContent = 'Enter valid hours, whole grams and quantity.';
+                return;
+            }
+            for (const [id, key] of Object.entries(fields)) byId(id).textContent = '$' + pricing[key].toFixed(2);
+            byId('estimateNote').textContent = 'Review the invoice before sending. eFunds may add a separate convenience fee.';
+        }
+
+        function calculateTotal() {
+            invalidatePreview();
+            updateEstimate();
+        }
+
+        byId('invoiceForm').addEventListener('input', calculateTotal);
+        byId('invoiceForm').addEventListener('change', calculateTotal);
+        byId('invoiceForm').addEventListener('submit', event => {
+            event.preventDefault();
+            generateInvoice();
+        });
+        updateEstimate();
+
+        function resetForm() {
+            if (confirm('Reset the form?')) {
+                byId('invoiceForm').reset(); lockOrderFields(false); selectedOrder=null; byId('generateBtn').disabled=true; populateOrders(); byId('orderHelp').textContent='Select a fictional open order.'; byId('billingState').textContent='';
+                calculateTotal();
+                byId('clientName').focus();
+            }
+        }
+
+        // Only compose a draft in the operator's configured mail handler. No mail server or automatic sending.
+        function invoiceMailto(recipient, subject, body) {
+            const to = encodeURIComponent(recipient).replace(/%40/g, '@');
+            const safeSubject = subject.replace(/[\r\n]+/g, ' ');
+            const normalizedBody = body.replace(/\r\n|\r|\n/g, '\r\n');
+            const cc = INVOICE_CC.map(address => encodeURIComponent(address).replace(/%40/g, '@')).join(',');
+            return 'mailto:' + to + '?cc=' + cc + '&subject=' + encodeURIComponent(safeSubject) + '&body=' + encodeURIComponent(normalizedBody);
+        }
+
+        function generateInvoice() {
+            const form = byId('invoiceForm');
+            if (!selectedOrder || !['Complete','Ready for Pickup'].includes(selectedOrder.status) || ledger.has(selectedOrder.jobId)) { invalidatePreview(); alert('Choose an eligible, uninvoiced complete order.'); return; }
+            if (!form.checkValidity()) {
+                invalidatePreview();
+                form.reportValidity();
+                return;
+            }
+            const client = byId('clientName').value.trim();
+            const email = byId('clientEmail').value.trim();
+            const ticket = byId('ticketNumber').value.trim();
+            const description = byId('printDescription').value.trim();
+            const notes = byId('notes').value.trim();
+            if (!client || !email || !ticket || !description) {
+                invalidatePreview(); alert('Please complete the required information.'); return;
+            }
+            const hours = Number(byId('printTime').value);
+            const grams = Number(byId('filamentGrams').value);
+            const quantity = Number(byId('quantity').value);
+            const design = byId('designFee').checked;
+            const exempt = byId('taxExempt').checked;
+            let pricing;
+            try { pricing = invoicePricing(hours, grams, quantity, design, exempt); }
+            catch (error) { invalidatePreview(); alert(error.message); return; }
+
+            const money = value => '$' + value.toFixed(2);
+            const amount = pricing.total.toFixed(2);
+            const reference = client + ' | ' + ticket;
+            const lines = [
+                '========================================',
+                'GENESEE CAREER INSTITUTE',
+                'Student Helpdesk - 3D Print Service',
+                '2413 Maple Ave, Flint, MI 48507',
+                '========================================',
+                '',
+                'Ticket #: ' + ticket,
+                'Date: ' + new Date().toLocaleDateString(),
+                '',
+                'Client: ' + client,
+                'Email: ' + email,
+                '',
+                'Print Description: ' + description,
+                '',
+                '----------------------------------------',
+                'Print Details:',
+                '  Quantity: ' + quantity,
+                '  Print Time: ' + hours.toFixed(2) + ' hours each',
+                '  Filament Used: ' + grams + 'g each (' + (grams / 1000).toFixed(3) + ' kg)',
+                '',
+                'Charges:',
+                'Machine/Print Time Cost: ' + money(pricing.machineCost),
+                'Material Cost: ' + money(pricing.materialCost),
+                'Additional Fees: ' + money(pricing.additionalFees),
+                'Subtotal: ' + money(pricing.subtotal),
+                'Sales Tax (6% on material' + (exempt ? '; exempt' : '') + '): ' + money(pricing.salesTax),
+                '----------------------------------------',
+                'TOTAL DUE: ' + money(pricing.total),
+                '========================================',
+                '',
+                ...(notes ? ['Notes: ' + notes, ''] : []),
+                'PAY ONLINE (GCI Computer Helpdesk)',
+                '1. Open eFunds: ' + PAYMENT_URL,
+                '2. Enter the amount: ' + amount,
+                '3. Name & Ticket #: ' + reference,
+                '4. Review the cart, complete payment in eFunds, and keep your receipt reference.',
+                'eFunds may show a separate convenience fee.',
+                '',
+                'Questions? TEST ONLY',
+                'Thank you for using GCI Student Helpdesk!'
+            ];
+            const text = lines.join('\n');
+            byId('subjectBox').value = 'GCI 3D Print Invoice #' + ticket;
+            // Data typed into the form stays literal text, never executable markup.
+            byId('invoiceBox').textContent = text;
+            byId('invoiceBoxPlain').value = text;
+            byId('emailCompose').removeAttribute('href');
+            byId('paymentAmount').value = amount;
+            byId('paymentReference').value = reference;
+            byId('paymentLink').removeAttribute('href');
+            byId('payment-status').textContent = '';
+            generated = true;
+            byId('emailSection').style.display = 'block';
+            refreshLedgerControls();
+            byId('review-heading').focus({preventScroll: true});
+            if (typeof byId('review-heading').scrollIntoView === 'function') byId('review-heading').scrollIntoView({block:'start',behavior:'auto'});
+        }
+
+        async function copyText(value, label, visibleField) {
+            if (!generated || !value) return false;
+            let ok = false;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(value);
+                    ok = true;
+                }
+            } catch (_) { /* Use the manual selection fallback below. */ }
+            if (!ok) {
+                const oldFocus = document.activeElement;
+                const field = visibleField || document.createElement('textarea');
+                if (!visibleField) {
+                    field.value = value;
+                    field.style.position = 'fixed';
+                    field.style.opacity = '0';
+                    document.body.appendChild(field);
+                }
+                try {
+                    field.focus(); field.select(); field.setSelectionRange(0, value.length);
+                    ok = document.execCommand('copy') === true;
+                } catch (_) { ok = false; }
+                if (!visibleField) { field.remove(); if (oldFocus) oldFocus.focus(); }
+            }
+            const message = ok ? label + ' copied. Paste it in eFunds or your email as needed.' :
+                'Copy unavailable. Select and copy the displayed ' + label.toLowerCase() + ' manually.';
+            byId('payment-status').textContent = message;
+            if (label === 'Invoice email' || label === 'Subject') alert(message);
+            return ok;
+        }
+
+        function copyPaymentField(id, label) {
+            if (!['paymentAmount', 'paymentReference'].includes(id)) return false;
+            return copyText(byId(id).value, label, byId(id));
+        }
+        function copyInvoice() { return copyText(byId('invoiceBoxPlain').value, 'Invoice email'); }
+        function copySubject() { return copyText(byId('subjectBox').value, 'Subject', byId('subjectBox')); }
+
+        // Synthetic fixtures only. No network reads or real records.
+        const sampleOrders = [
+          {jobId:'TEST-0101',client:'Sample Staff A',email:'staff-a@example.invalid',description:'Cable organizer',status:'Ready for Pickup',billing:'Not invoiced'},
+          {jobId:'TEST-0102',client:'Sample Staff B',email:'staff-b@example.invalid',description:'Model stand',status:'Complete',billing:'Not invoiced'},
+          {jobId:'TEST-0103',client:'Sample Customer C',email:'customer-c@example.invalid',description:'Classroom model',status:'Printing',billing:'Not invoiced'},
+          {jobId:'TEST-0104',client:'Sample Customer D',email:'customer-d@example.invalid',description:'Tool holder',status:'Ready for Pickup',billing:'Paid'}
+        ];
+        let selectedOrder=null;
+        function lockOrderFields(locked) {
+          for(const id of ['printTime','filamentGrams','quantity','printDescription','notes','designFee','taxExempt']) byId(id).disabled=locked;
+        }
+        const ledger=new Map(), receipts=new Map();
+        function populateOrders() {
+          const picker=byId('openOrder'); picker.replaceChildren(new Option('Select an order',''));
+          for(const order of sampleOrders) {
+            const state=ledger.get(order.jobId)?.state || order.billing;
+            if(state==='Paid') continue;
+            picker.add(new Option(order.jobId+' · '+order.description+' · '+order.status+' · '+state,order.jobId));
+          }
+        }
+        function chooseOrder() {
+          selectedOrder=sampleOrders.find(order=>order.jobId===byId('openOrder').value)||null;
+          const closed=Array.from(byId('openOrder').options).filter(o=>o.disabled); for(const option of closed)if(option.value!==byId('openOrder').value)option.remove();
+          lockOrderFields(false);
+          for(const id of ['clientName','clientEmail','ticketNumber','printDescription','notes','printTime','filamentGrams','quantity']) byId(id).value='';
+          byId('designFee').checked=false; byId('taxExempt').checked=false;
+          invalidatePreview(); updateEstimate();
+          if(!selectedOrder){byId('generateBtn').disabled=true;byId('orderHelp').textContent='Select a fictional open order.';byId('billingState').textContent=''; return;}
+          byId('clientName').value=selectedOrder.client;byId('clientEmail').value=selectedOrder.email;byId('ticketNumber').value=selectedOrder.jobId;
+          byId('printDescription').value=selectedOrder.description;
+          const current=ledger.get(selectedOrder.jobId);
+          const ready=['Complete','Ready for Pickup'].includes(selectedOrder.status);
+          byId('generateBtn').disabled=!ready||!!current;
+          byId('orderHelp').textContent=ready?'Order loaded. Enter actual hours, whole grams and confirmed quantity.':'Order still in progress. Wait until print details are confirmed.';
+          byId('billingState').textContent='Print: '+selectedOrder.status+' | Billing: '+(current?.state||selectedOrder.billing);
+          if(current){
+            lockOrderFields(true);
+            for(const id of ['printTime','filamentGrams','quantity','printDescription','notes'])byId(id).value=current.fields[id];
+            byId('designFee').checked=current.fields.designFee;byId('taxExempt').checked=current.fields.taxExempt;
+            byId('subjectBox').value=current.subject;byId('invoiceBoxPlain').value=current.body;byId('invoiceBox').textContent=current.body;
+            byId('paymentAmount').value=(current.total/100).toFixed(2);byId('paymentReference').value=selectedOrder.client+' | '+selectedOrder.jobId;
+            generated=true;byId('emailSection').style.display='block';refreshLedgerControls();
+          }
+          updateEstimate();
+        }
+        function refreshLedgerControls() {
+          const entry = selectedOrder && ledger.get(selectedOrder.jobId);
+          byId('saveTestInvoice').disabled=!!entry || !generated;
+          byId('markTestIssued').disabled=!entry||entry.state!=='Draft';
+          byId('recordTestReceipt').disabled=byId('pilotRole').value!=='staff'||!entry||!['Issued','Partially paid'].includes(entry.state);
+          byId('testBalance').textContent=entry?entry.state+' | Remaining balance: $'+((entry.total-entry.received)/100).toFixed(2):'No saved draft.';
+          if(selectedOrder) {
+            const picker=byId('openOrder'), option=Array.from(picker.options).find(o=>o.value===selectedOrder.jobId);
+            if(option){option.textContent=selectedOrder.jobId+' · '+selectedOrder.description+' · '+selectedOrder.status+' · '+(entry?.state||selectedOrder.billing); if(entry?.state==='Paid') option.disabled=true;}
+          }
+          if(selectedOrder)byId('billingState').textContent='Print: '+selectedOrder.status+' | Billing: '+(entry?.state||selectedOrder.billing);
+        }
+        byId('openOrder').addEventListener('input',event=>event.stopPropagation());
+        byId('openOrder').addEventListener('change',event=>{event.stopPropagation();chooseOrder();});
+        for(const eventName of ['input','change'])byId('pilotRole').addEventListener(eventName,event=>{event.stopPropagation();refreshLedgerControls();});
+        byId('saveTestInvoice').addEventListener('click',()=>{
+          if(!selectedOrder||!generated||ledger.has(selectedOrder.jobId)) return;
+          const fields=Object.fromEntries(['printTime','filamentGrams','quantity','printDescription','notes'].map(id=>[id,byId(id).value]));
+          fields.designFee=byId('designFee').checked;fields.taxExempt=byId('taxExempt').checked;
+          lockOrderFields(true);byId('generateBtn').disabled=true;
+          ledger.set(selectedOrder.jobId,{state:'Draft',total:Math.round(Number(byId('paymentAmount').value)*100),received:0,subject:byId('subjectBox').value,body:byId('invoiceBoxPlain').value,fields});
+          refreshLedgerControls();
+        });
+        byId('markTestIssued').addEventListener('click',()=>{
+          const e=selectedOrder&&ledger.get(selectedOrder.jobId);
+          if(e?.state!=='Draft') return;e.state=e.total===0?'Paid':'Issued';refreshLedgerControls();
+        });
+        byId('recordTestReceipt').addEventListener('click',()=>{
+          const e=selectedOrder&&ledger.get(selectedOrder.jobId);if(byId('pilotRole').value!=='staff'||!e||!['Issued','Partially paid'].includes(e.state))return;
+          const ref=byId('receiptRef').value.trim(), raw=byId('receiptAmount').value, cents=Math.round(Number(raw)*100);
+          if(!/^TEST-RECEIPT-[0-9]{3,6}$/.test(ref)||!/^\d+(?:\.\d{1,2})?$/.test(raw)||!Number.isSafeInteger(cents)||cents<=0||receipts.has(ref)||cents>e.total-e.received){byId('payment-status').textContent='Not recorded. Use a unique test receipt and a valid amount no greater than the balance.';return;}
+          receipts.set(ref,selectedOrder.jobId);e.received+=cents;e.state=e.received===e.total?'Paid':'Partially paid';
+          byId('payment-status').textContent='Fictional receipt recorded.';byId('receiptRef').value='';byId('receiptAmount').value='';refreshLedgerControls();
+        });
+        populateOrders();byId('generateBtn').disabled=true;
+    </script>
+
+</body>
+</html>
