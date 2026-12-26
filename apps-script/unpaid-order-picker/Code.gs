@@ -57,7 +57,11 @@ function unpaidFromRows_(pairs,projects,quantities=[]) {
   pairs.forEach((pair,i)=>{const n=normalizeOrder_(pair,projects[i],quantities[i]);if(!n)return;counts.set(n.id,(counts.get(n.id)||0)+1);rows.push(n);});
   const jobs=rows.filter(x=>!x.paid&&counts.get(x.id)===1).map(({id,status,project,quantity})=>({id,status,project,quantity}));
   jobs.sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true}));
-  return {jobs,ambiguousIds:Array.from(counts.values()).filter(n=>n>1).length};
+  // Only aggregate counts for paid/cancelled orders. Their IDs and descriptions are never returned.
+  const summary={unpaid:jobs.length,received:0,followUp:0,ready:0,drafted:0,sent:0,paid:0,cancelled:0};
+  const keys={'order received':'received','needs follow-up':'followUp','ready to invoice':'ready','invoice draft prepared':'drafted','invoice sent':'sent','paid':'paid','cancelled':'cancelled'};
+  rows.filter(x=>counts.get(x.id)===1).forEach(x=>{summary[Object.prototype.hasOwnProperty.call(keys,x.status.toLowerCase())?keys[x.status.toLowerCase()]:'followUp']++;});
+  return {jobs,summary,ambiguousIds:Array.from(counts.values()).filter(n=>n>1).length};
 }
 function listUnpaidOrders() {
   const c=config_();requireOperator_(c);
