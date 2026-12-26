@@ -1,0 +1,24 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../apps-script/Code.gs'),'utf8');
+const headers=['Timestamp','Job ID','Status','Request Type','First Name','Last Name','Department/Program (staff)','Retired Class Period','Project Type','Project Name','File link','Status','Color','email','Revision Link','Notes','','Picked Up \nStatus','Email'];
+function row(id,status,legacy,pickup){const r=Array(19).fill('');r[1]=id;r[2]=status;r[3]='staff';r[4]='PRIVATE NAME';r[8]='PRIVATE PROJECT';r[9]='PRIVATE TITLE';r[10]='https://example.invalid/private';r[11]=legacy;r[13]='fake@example.invalid';r[15]='PRIVATE NOTES';r[16]='R2-D1';r[17]=pickup;return r;}
+const rows=[row('PF-26-001','Complete','','No'),row('PF-26-002','','Waiting','No'),row('PF-26-003','Paid','','Yes'),row('PF-26-004','Waiting','Complete','No'),row('PF-26-005','Complete','','Yes'),row('PF-26-006','Waiting','','No'),row('PF-26-006','Waiting','','No')];
+let appended=[],mail=[],acquired=0,released=0;
+const sheet={getDataRange:()=>({getValues:()=>[headers,...rows,...appended]}),appendRow:r=>appended.push(r)};
+const ss={getSheetByName:n=>n==='Submissions'?sheet:n==='Dropdown Options'?{getLastRow:()=>2,getRange:()=>({getValues:()=>[['R2-D1']]})}:null,getUrl:()=> 'https://example.invalid/school'};
+const ctx=vm.createContext({console,SpreadsheetApp:{getActiveSpreadsheet:()=>({getId:()=> 'fake'}),openById:()=>ss,flush(){}},LockService:{getScriptLock:()=>({waitLock(){acquired++},releaseLock(){released++}})},ContentService:{MimeType:{JSON:'json'},createTextOutput:s=>({setMimeType:()=>JSON.parse(s)})},PropertiesService:{getScriptProperties:()=>({getProperty:()=>''})},GmailApp:{sendEmail:(...a)=>mail.push(a)}});
+vm.runInContext(source,ctx);
+const c=ctx.schema_(headers);assert.equal(c.prod,-1);assert.equal(c.pay,-1);
+assert.throws(()=>ctx.schema_(headers.map((x,i)=>i===2?'Wrong':x)));
+assert.equal(ctx.state_(rows[0],c).production,'Complete');assert.equal(ctx.state_(rows[1],c).production,'Waiting');assert.equal(ctx.state_(rows[2],c).payment,'Paid');assert.equal(ctx.state_(rows[2],c).production,'Review needed');assert.equal(ctx.state_(rows[3],c).production,'Review needed');
+const q=ctx.doGet();assert.equal(q.length,2);assert.deepEqual(q.map(x=>x.jobId),['PF-26-001','PF-26-002']);assert.ok(!JSON.stringify(q).includes('PRIVATE'));assert.deepEqual(Object.keys(q[0]),['jobId','projectType','status','printerAssigned','pickupStatus']);assert.equal(q[0].projectType,'Staff print');
+const cols=ctx.schema_([...headers,'Production Status','Payment Status','Workflow Review','Invoice Status']);
+const fresh=[...row('PF-26-007','Paid','','No'),'Complete','Awaiting payment','','Draft prepared'];assert.equal(ctx.state_(fresh,cols).production,'Complete');assert.equal(ctx.state_(fresh,cols).payment,'Awaiting payment');
+assert.equal(ctx.nextId_(rows,'26'),'PF-26-007');assert.equal(ctx.nextId_(rows,'27'),'PF-27-001');
+const body={requestType:'staff',firstName:'Synthetic',lastName:'Tester',email:'fake@example.invalid',projectName:'=literal',fileLink:'https://example.invalid/file',quantity:'2',department:'Test',notes:'Quantity: 2',filamentColor:'Blue'};
+const response=ctx.doPost({postData:{contents:JSON.stringify(body)}});assert.equal(response.success,true);assert.equal(appended.length,1);assert.equal(appended[0][2],'Submitted');assert.equal(appended[0][3],'staff');assert.equal(appended[0][4],'Synthetic');assert.equal(appended[0][8],'Staff print');assert.equal(appended[0][9],"'=literal");assert.equal(appended[0][10],body.fileLink);assert.equal(appended[0][13],body.email);assert.equal(appended[0][15],body.notes);assert.equal(appended[0][17],'No');assert.equal(acquired,released);assert.equal(mail.length,1);
+const student={requestType:'student',firstName:'Demo',lastName:'User',email:'student@example.invalid',fileName:'Model',fileLink:'https://example.invalid/model',projectType:'Class project'};const s=ctx.requestRow_(student,cols,23,'PF-26-999','test');assert.equal(s[19],'Submitted');assert.equal(s[20],'Not recorded');assert.equal(s[22],'Not recorded');
+for(const bad of [{...body,email:'x@y.z,bad@example.invalid'},{...body,quantity:'0'},{...body,fileLink:'javascript:alert(1)'},{...body,requestType:'unknown'}])assert.equal(ctx.doPost({postData:{contents:JSON.stringify(bad)}}).success,false);
+assert.equal(appended.length,1);
+console.log('PASS: current and V2 mappings, historical status fallback, duplicate quarantine, private-field exclusion, correct row layout, safe values, unique IDs, and invalid request handling.');
