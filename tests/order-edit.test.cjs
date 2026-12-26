@@ -1,0 +1,32 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path'),crypto=require('node:crypto');
+const code=fs.readFileSync(path.join(__dirname,'../apps-script/unpaid-order-picker/Code.gs'),'utf8');
+let props={APP_MODE:'LIVE',SCHOOL_DOMAIN:'example.invalid',ACCESS_POLICY:'DOMAIN',CUSTOMER_AUTOFILL_POLICY:'DOMAIN',ORDER_SHEET_ID:'ORDER',ORDER_EDIT_POLICY:'DOMAIN',ORDER_AUDIT_SHEET_ID:'AUDIT',PAYMENT_VERIFIER_EMAILS_JSON:'["staff@example.invalid"]'};
+const header=['Timestamp UTC','Event ID','Event','Ticket','Operator school email','Previous status','New status','Changed fields','Invoice/verified amount USD','Payment receipt reference','Outcome'];
+let actor='student@example.invalid',status='Order received',duplicated=false,readCount=0,writes=[],events=[],auditHeaderGood=true,failAudit=false;
+const mock={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},Session:{getActiveUser:()=>({getEmail:()=>actor})},Utilities:{DigestAlgorithm:{SHA_256:'SHA_256'},computeDigest:(a,s)=>crypto.createHash('sha256').update(s).digest(),base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),getUuid:()=> 'event-'+events.length},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},Sheets:{Spreadsheets:{Values:{
+ batchGet:(id,o)=>{assert.equal(id,'ORDER');readCount++;
+  if(o.ranges[0]==='Submissions!B1:C')return {valueRanges:[{values:[['Job ID','Status'],['PF-99-002',status],...(duplicated?[['PF-99-002',status]]:[])]},{values:[['Request Type','First Name','Last Name']]},{values:[['Project Name']]},{values:[['email']]},{values:[['Email']]},{values:[['Quantity']]},{values:[['Notes']]}]};
+  assert.deepEqual(Array.from(o.ranges),['Submissions!B2:F2','Submissions!J2:J2','Submissions!N2:N2','Submissions!S2:S2','Submissions!U2:U2','Submissions!P2:P2']);
+  return {valueRanges:[{values:[['PF-99-002',status,'staff','Fictional','Customer']]},{values:[['Example project']]},{values:[['test@example.invalid']]},{values:[[]]},{values:[[2]]},{values:[[]]}]};
+ },get:(id,range)=>{assert.equal(id,'AUDIT');return {values:[auditHeaderGood?header:['wrong']]};},append:(req,id,range,opts)=>{assert.equal(id,'AUDIT');assert.equal(opts.valueInputOption,'RAW');if(failAudit)throw Error('audit fail');events.push(JSON.parse(JSON.stringify(req.values[0])));},batchUpdate:(req,id)=>{assert.equal(id,'ORDER');assert.equal(req.valueInputOption,'RAW');writes.push(JSON.parse(JSON.stringify(req)));for(const v of req.data)if(v.range==='Submissions!C2')status=v.values[0][0];}
+}}}};
+const ctx=vm.createContext(mock);vm.runInContext(code,ctx);
+const get=()=>ctx.getOrderEditModel('PF-99-002'),save=(revision,patch)=>ctx.saveOrderEdit('PF-99-002',revision,patch);
+let m=get();assert.equal(m.firstName,'Fictional');assert.equal(m.quantity,2);assert.equal(m.canPay,false);
+let before=readCount;actor='outside@another.invalid';assert.throws(()=>get(),/Access denied/);assert.equal(readCount,before);
+actor='student@example.invalid';props.ORDER_EDIT_POLICY='OFF';assert.throws(()=>get(),/not enabled/);assert.equal(readCount,before);props.ORDER_EDIT_POLICY='DOMAIN';
+assert.throws(()=>save(m.revision,{status:'Paid',amount:10,receipt:'test-ref',confirmPaid:true}),/staff payment verifier/);assert.equal(writes.length,0);
+assert.throws(()=>save(m.revision,{status:'Invoice sent',amount:10}),/actually sent/);
+assert.throws(()=>save(m.revision,{ticket:'PF-99-003'}),/Unknown/);
+assert.throws(()=>save('badrev',{quantity:3}),/changed/);
+auditHeaderGood=false;assert.throws(()=>save(m.revision,{quantity:3}),/audit log/);assert.equal(writes.length,0);auditHeaderGood=true;
+failAudit=true;assert.throws(()=>save(m.revision,{quantity:3}),/audit fail/);assert.equal(writes.length,0);failAudit=false;
+assert.equal(save(m.revision,{status:'Invoice sent',amount:10,confirmSent:true,project:'=literal'}).saved,true);assert.equal(status,'Invoice sent');
+assert.equal(writes.length,1);assert.deepEqual(writes[0].data,[{range:'Submissions!J2',values:[['=literal']]},{range:'Submissions!C2',values:[['Invoice sent']]}]);
+assert.equal(events.length,2);assert.equal(events[1][4],'student@example.invalid');assert.equal(events[1][8],10);assert.ok(!JSON.stringify(events).includes('Fictional Customer'));
+actor='staff@example.invalid';m=get();assert.equal(m.canPay,true);assert.throws(()=>save(m.revision,{status:'Paid',amount:10,confirmPaid:true}),/receipt/);
+assert.equal(save(m.revision,{status:'Paid',amount:10,receipt:'receipt-test',confirmPaid:true}).saved,true);assert.equal(status,'Paid');assert.equal(events[3][4],'staff@example.invalid');assert.equal(events[3][9],'receipt-test');assert.throws(()=>get(),/not in an editable/);
+status='Order received';duplicated=true;assert.throws(()=>get(),/duplicated/);duplicated=false;
+props.APP_MODE='TEST';m=get();let count=writes.length;assert.equal(save(m.revision,{quantity:5}).testOnly,true);assert.equal(writes.length,count);
+console.log('PASS: all school-domain edits; unauthorized denial; staff payment confirmation; exact ticket, stale revision, duplicate protection; RAW writes limited to requested fields; audit required; synthetic test isolation.');
