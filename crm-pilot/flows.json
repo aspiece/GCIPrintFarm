@@ -1,0 +1,104 @@
+[
+  {
+    "id": "a6d0a6d0a6d0a6d0",
+    "type": "tab",
+    "label": "Print CRM Pilot (synthetic only)",
+    "disabled": false,
+    "info": "No network, emails, ledger changes or student data. Manually inject a fictional order."
+  },
+  {
+    "id": "a6d0a6d0a6d0a6d1",
+    "type": "inject",
+    "z": "a6d0a6d0a6d0a6d0",
+    "name": "Reviewed fictional print order",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"mode\":\"synthetic\",\"jobId\":\"TEST-0001\",\"customerId\":\"TEST-CUSTOMER-001\",\"status\":\"approved\",\"printTimeHours\":2.5,\"filamentGrams\":150,\"quantity\":2,\"includeDesignFee\":true,\"taxExempt\":false}",
+    "payloadType": "json",
+    "x": 200,
+    "y": 120,
+    "wires": [
+      [
+        "a6d0a6d0a6d0a6d2"
+      ]
+    ]
+  },
+  {
+    "id": "a6d0a6d0a6d0a6d2",
+    "type": "function",
+    "z": "a6d0a6d0a6d0a6d0",
+    "name": "Validate and prepare draft proposals",
+    "func": "// Synthetic pilot only. This function produces no network requests, no emails and no live invoices.\nconst input = msg.payload;\nfunction reject(message) { throw new Error(message); }\nconst expected = ['mode','jobId','customerId','status','printTimeHours','filamentGrams','quantity','includeDesignFee','taxExempt'];\nif (!input || typeof input !== 'object' || Array.isArray(input)) reject('Expected a synthetic order object.');\nif (Object.keys(input).length !== expected.length || Object.keys(input).some(k => !expected.includes(k))) reject('Unexpected or missing field. No personal data accepted.');\nif (input.mode !== 'synthetic' || input.status !== 'approved') reject('Only reviewed synthetic jobs are accepted.');\nif (typeof input.jobId !== 'string' || !/^TEST-[0-9]{4}$/.test(input.jobId)) reject('Use a synthetic job ID.');\nif (typeof input.customerId !== 'string' || !/^TEST-CUSTOMER-[0-9]{3}$/.test(input.customerId)) reject('Use a synthetic customer ID.');\nfunction decimal(n, max) { return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max && Math.abs(n * 100 - Math.round(n * 100)) < 1e-7; }\nif (!decimal(input.printTimeHours, 500) || !decimal(input.filamentGrams, 100000)) reject('Invalid hours or grams.');\nif (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 1000) reject('Invalid quantity.');\nif (typeof input.includeDesignFee !== 'boolean' || typeof input.taxExempt !== 'boolean') reject('Explicit boolean flags required.');\n// Reproduce existing print-pricing.js policy in a test-only snapshot.\n// Keep monetary amounts in integer cents; use line-item totals rounded to cents.\nconst round = n => Math.round(n + 1e-9);\nconst hours100 = round(input.printTimeHours * 100);\nconst grams100 = round(input.filamentGrams * 100);\nconst qty = input.quantity;\nconst machine = round((hours100 * 150 / 100 + 200) * qty);\nconst material = round(grams100 * 2 / 100 * qty);\nconst design = input.includeDesignFee ? 500 * qty : 0;\nconst tax = input.taxExempt ? 0 : round(material * 6 / 100);\nconst subtotal = machine + material + design;\nconst money = cents => cents / 100;\nconst items = [\n  {item_code:'PILOT-PRINT-TIME',qty:1,rate:money(machine),description:'Print time + setup for ' + qty + ' item(s)'},\n  {item_code:'PILOT-MATERIAL',qty:1,rate:money(material),description:'Filament for ' + qty + ' item(s)'}\n];\nif (design) items.push({item_code:'PILOT-DESIGN',qty:1,rate:money(design),description:'Optional design fee for ' + qty + ' item(s)'});\nmsg.payload = {\n  mode:'synthetic', jobId:input.jobId, idempotencyKey:'print-pilot:' + input.jobId,\n  // These are proposals for mapping into an isolated site, not API calls or confirmed ledger entries.\n  crmProposal:{doctype:'CRM Lead',first_name:'Test',last_name:input.customerId,organization:'Fictional Print Pilot'},\n  invoiceProposal:{doctype:'Sales Invoice',docstatus:0,company:'PILOT-COMPANY',customer:input.customerId,currency:'USD',update_stock:0,is_pos:0,disable_rounded_total:1,ignore_pricing_rule:1,items,\n    // Account is a deliberate placeholder: configure and review on a test site before writing.\n    taxes: tax ? [{charge_type:'Actual',account_head:'PILOT-TAX-ACCOUNT',description:'Test-only material tax',tax_amount:money(tax)}] : []},\n  expected:{machine:money(machine),material:money(material),design:money(design),subtotal:money(subtotal),tax:money(tax),total:money(subtotal+tax)},\n  reviewRequired:true, liveActionAllowed:false\n};\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 480,
+    "y": 120,
+    "wires": [
+      [
+        "a6d0a6d0a6d0a6d3"
+      ]
+    ]
+  },
+  {
+    "id": "a6d0a6d0a6d0a6d3",
+    "type": "debug",
+    "z": "a6d0a6d0a6d0a6d0",
+    "name": "Synthetic preview only",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 780,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "a6d0a6d0a6d0a6d4",
+    "type": "catch",
+    "z": "a6d0a6d0a6d0a6d0",
+    "name": "Catch validation errors",
+    "scope": [
+      "a6d0a6d0a6d0a6d2"
+    ],
+    "uncaught": false,
+    "x": 220,
+    "y": 200,
+    "wires": [
+      [
+        "a6d0a6d0a6d0a6d5"
+      ]
+    ]
+  },
+  {
+    "id": "a6d0a6d0a6d0a6d5",
+    "type": "debug",
+    "z": "a6d0a6d0a6d0a6d0",
+    "name": "Validation error only",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "error.message",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 510,
+    "y": 200,
+    "wires": []
+  }
+]
