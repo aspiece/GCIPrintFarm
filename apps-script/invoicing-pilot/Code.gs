@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 /**
  * GCI Print Invoice pilot, fictional data only.
  * Bind to a private copy of the invoice pilot workbook. No public web app, no
