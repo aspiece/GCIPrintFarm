@@ -533,11 +533,12 @@
                 if(!stillSelected())return;
                 if(!result||!result.allowed){byId('queueOrderStatus').textContent='Loaded '+id+'. Enter the customer name and email manually.';return;}
                 // Never overwrite a value the operator typed while the private lookup was running.
-                if(byId('clientName').value.trim()||byId('clientEmail').value.trim())return;
-                if(typeof result.name==='string'&&result.name&&typeof result.email==='string'&&result.email){
-                    byId('clientName').value=result.name;byId('clientEmail').value=result.email;
-                    calculateTotal();
+                if(!byId('clientName').value.trim()&&!byId('clientEmail').value.trim()){
+                    if(typeof result.name==='string'&&result.name)byId('clientName').value=result.name;
+                    if(typeof result.email==='string'&&result.email)byId('clientEmail').value=result.email;
                 }
+                if(!byId('quantity').value.trim()&&Number.isInteger(result.quantity)&&result.quantity>=1&&result.quantity<=1000)byId('quantity').value=String(result.quantity);
+                calculateTotal();
                 byId('queueOrderStatus').textContent=result.message||'Confirm customer details before sending.';
             }).withFailureHandler(()=>{
                 if(stillSelected())byId('queueOrderStatus').textContent='Customer details could not be loaded. Enter them manually or contact the lab administrator.';
@@ -551,7 +552,7 @@
                 byId('designFee').checked||byId('taxExempt').checked;
             if(filled&&!confirm('Start a new invoice for '+job.id+'? This clears the current client, print details and invoice preview.')) return;
             for(const id of ['clientName','clientEmail','notes','printTime','filamentGrams'])byId(id).value='';
-            byId('quantity').value=Number.isInteger(job.quantity)&&job.quantity>0?String(job.quantity):'1';byId('designFee').checked=false;byId('taxExempt').checked=false;
+            byId('quantity').value=Number.isInteger(job.quantity)&&job.quantity>0?String(job.quantity):'';byId('designFee').checked=false;byId('taxExempt').checked=false;
             byId('ticketNumber').value=job.id;byId('printDescription').value=job.project;
             calculateTotal();
             byId('queueOrderStatus').textContent='Loaded '+job.id+'. Checking whether customer autofill is available…';
