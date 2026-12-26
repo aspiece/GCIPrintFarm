@@ -1,231 +1,144 @@
-// ── Configuration ──────────────────────────────────────────
-var SPREADSHEET_ID = SpreadsheetApp.getActiveSpreadsheet().getId();
-var SHEET_SUBMISSIONS = 'Submissions';
-var SHEET_QUEUE = 'Queue';
-var SHEET_DROPDOWN_OPTIONS = 'Dropdown Options';
-var JOB_ID_PREFIX = 'PF-';  // e.g. PF-26-001
-var STATUS_COL = 16;             // P
-var PRINTER_ASSIGNED_COL = 17;   // Q
-var PICKUP_STATUS_COL = 18;      // R
-
-// ── POST: Receive form submissions ─────────────────────────
-function doPost(e) {
-  try {
-    var body = JSON.parse(e.postData.contents);
-    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    var sheet = ss.getSheetByName(SHEET_SUBMISSIONS);
-    if (!sheet) throw new Error('Missing Submissions sheet');
-
-    // Keep dropdown validations in place before writing rows.
-    applySubmissionsDropdowns();
-
-    var jobId = generateJobId(sheet);
-    var timestamp = new Date().toISOString();
-
-    // Build row based on requestType
-    var row;
-    if (body.requestType === 'student') {
-      row = [
-        timestamp,
-        jobId,
-        'student',
-        sanitize(body.firstName),
-        sanitize(body.lastName),
-        '', // Reserved for staff department; students no longer enter a class.
-        '', // Retired class period column; keep positions stable for existing jobs.
-        sanitize(body.projectType),
-        sanitize(body.fileName),
-        sanitize(body.fileLink),
-        sanitize(body.estimatedPrintTime),
-        sanitize(body.filamentColor),
-        sanitize(body.printerRequested),
-        (body.checklist || []).join(', '),
-        sanitize(body.notes),
-        'Submitted',   // Status
-        '',            // Printer Assigned
-        'No',          // Pickup Status
-        sanitize(body.email)  // Email
-      ];
-    } else if (body.requestType === 'staff') {
-      row = [
-        timestamp,
-        jobId,
-        'staff',
-        sanitize(body.firstName),
-        sanitize(body.lastName),
-        sanitize(body.department),
-        '',
-        sanitize(body.projectName),
-        sanitize(body.fileName),
-        sanitize(body.fileLink),
-        '',
-        sanitize(body.filamentColor),
-        sanitize(body.printerRequested),
-        '',
-        sanitize(body.notes),
-        'Submitted',
-        '',
-        'No',
-        sanitize(body.email)  // Email
-      ];
-    } else {
-      throw new Error('Unknown requestType');
-    }
-
-    sheet.appendRow(row);
-
-    // Send an immediate confirmation email so the submitter knows their Job ID
-    var email = sanitize(body.email);
-    var firstName = sanitize(body.firstName);
-    if (email) {
-      sendSubmissionConfirmation(jobId, firstName, email, body.requestType);
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify({ success: true, jobId: jobId }))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ success: false, error: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
+/**
+ * GCI Print Lab request/queue endpoint. Maintain the current sheet layout without moving cells.
+ * Compatible with the existing C/L legacy status columns and optional new V2 status columns.
+ * The public queue returns only fixed categories, validated job IDs, and status fields.
+ */
+var SPREADSHEET_ID=SpreadsheetApp.getActiveSpreadsheet().getId();
+var SHEET_SUBMISSIONS='Submissions',SHEET_QUEUE='Queue',SHEET_DROPDOWN_OPTIONS='Dropdown Options';
+var PRODUCTION=['Submitted','Needs Revision','Waiting','Printing','Complete','Ready for Pickup','Cancelled','Review needed'];
+var ACTIVE=['Waiting','Printing','Complete','Ready for Pickup'];
+function clean_(v){return String(v==null?'':v).trim();}
+function sanitize(v){return clean_(v).replace(/<[^>]*>/g,'').slice(0,500);}
+function literal_(v){var t=sanitize(v);return /^[=+\-@]/.test(t)?"'"+t:t;}
+function validId_(v){return /^PF-\d{2}-\d{3,9}$/.test(v);}
+function normalize_(v,choices){return choices.find(x=>x.toLowerCase()===clean_(v).toLowerCase())||'';}
+function schema_(header){
+ var names=header.map(x=>clean_(x).toLowerCase().replace(/\s+/g,' '));
+ var expected=['timestamp','job id','status','request type','first name','last name','department/program (staff)','retired class period','project type','project name','file link','status','color','email','revision link','notes'];
+ if(!expected.every((x,i)=>names[i]===x)||names[17]!=='picked up status'||names[18]!=='email')
+  throw Error('Order worksheet headers changed; contact the administrator.');
+ var columns={prod:names.indexOf('production status'),pay:names.indexOf('payment status'),review:names.indexOf('workflow review'),invoice:names.indexOf('invoice status')};
+ if((columns.prod>=0)!==(columns.pay>=0))throw Error('Incomplete V2 order schema.');
+ return columns;
 }
-
-// ── GET: Return sanitized public queue data ─────────────────
-function doGet(e) {
-  try {
-    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    var sheet = ss.getSheetByName(SHEET_SUBMISSIONS);
-    var data = sheet.getDataRange().getValues();
-
-    // Skip header row, filter for active jobs only (not old "Submitted" with no action)
-    var activeStatuses = ['Waiting', 'Printing', 'Complete', 'Ready for Pickup'];
-    var queue = [];
-
-    for (var i = 1; i < data.length; i++) {
-      var row = data[i];
-      var status = row[15] || '';   // Column P = Status
-      if (activeStatuses.indexOf(status) === -1) continue;
-
-      queue.push({
-        jobId:           String(row[1]  || ''),
-        projectType:     String(row[7]  || ''),
-        status:          String(status),
-        printerAssigned: String(row[16] || ''),
-        pickupStatus:    String(row[17] || 'No')
-        // ⚠️  Do NOT add firstName, lastName, email, fileLink here
-      });
-    }
-
-    return ContentService
-      .createTextOutput(JSON.stringify(queue))
-      .setMimeType(ContentService.MimeType.JSON);
-
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ error: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
+function state_(row,cols){
+ var current=clean_(row[2]),legacy=clean_(row[11]);
+ var a=normalize_(current,PRODUCTION), b=normalize_(legacy,PRODUCTION);
+ var conflict=!!(a&&b&&a!==b);
+ var production=cols.prod>=0?normalize_(row[cols.prod],PRODUCTION):'';
+ if(!production)production=conflict?'Review needed':a||b||'Review needed';
+ var payment=cols.pay>=0?normalize_(row[cols.pay],['Not recorded','Awaiting payment','Paid','Waived']):'';
+ if(!payment)payment=[current,legacy].some(x=>x.toLowerCase()==='paid')?'Paid':'Not recorded';
+ // Never infer payment, production, or pickup from another field.
+ var pickup=normalize_(row[17],['Yes','No'])||'Unknown';
+ return {production,payment,pickup,conflict};
 }
-
-// ── Helpers ─────────────────────────────────────────────────
-function getColumnValuesFromRow2(sheet, colIndex) {
-  if (!sheet) return [];
-  var lastRow = sheet.getLastRow();
-  if (lastRow < 2) return [];
-  var values = sheet.getRange(2, colIndex, lastRow - 1, 1).getValues();
-  var unique = {};
-  var out = [];
-  for (var i = 0; i < values.length; i++) {
-    var v = String(values[i][0] || '').trim();
-    if (!v || unique[v]) continue;
-    unique[v] = true;
-    out.push(v);
-  }
-  return out;
+function counts_(rows){var counts=new Map();rows.forEach(row=>{var id=clean_(row[1]).toUpperCase();if(validId_(id))counts.set(id,(counts.get(id)||0)+1);});return counts;}
+function publicQueue_(rows,cols,printers){
+ var counts=counts_(rows);
+ return rows.flatMap(row=>{
+  var jobId=clean_(row[1]).toUpperCase(),s=state_(row,cols);
+  if(!validId_(jobId)||counts.get(jobId)!==1||!ACTIVE.includes(s.production)||s.pickup==='Yes')return [];
+  var kind=normalize_(row[8],['Class project','Personal Project','Training Keychain','Idea / design help','Other','Staff print'])|| (clean_(row[3])==='staff'?'Staff print':'Print request');
+  var printer=normalize_(row[16],printers)||'';
+  return [{jobId,projectType:kind,status:s.production,printerAssigned:printer,pickupStatus:s.pickup==='No'?'No':''}];
+ });
 }
-
-function getDropdownLists(ss) {
-  var optionsSheet = ss.getSheetByName(SHEET_DROPDOWN_OPTIONS);
-  if (!optionsSheet) {
-    optionsSheet = ss.insertSheet(SHEET_DROPDOWN_OPTIONS);
-    optionsSheet.getRange(1, 1, 1, 3).setValues([['Status', 'Printer Assigned', 'Pickup Status']]);
-    optionsSheet.getRange(2, 1, 6, 3).setValues([
-      ['Submitted', 'A1-1', 'No'],
-      ['Needs Revision', 'A1-2', 'Yes'],
-      ['Waiting', 'A1 Mini-1', ''],
-      ['Printing', 'P1S-1', ''],
-      ['Complete', 'P1S-2', ''],
-      ['Ready for Pickup', '', '']
-    ]);
-  }
-
-  var statuses = getColumnValuesFromRow2(optionsSheet, 1);
-  var printers = getColumnValuesFromRow2(optionsSheet, 2);
-  var pickups  = getColumnValuesFromRow2(optionsSheet, 3);
-
-  // Safe defaults if a column is empty.
-  if (statuses.length === 0) {
-    statuses = ['Submitted', 'Needs Revision', 'Waiting', 'Printing', 'Complete', 'Ready for Pickup'];
-  }
-  if (pickups.length === 0) {
-    pickups = ['No', 'Yes'];
-  }
-
-  return {
-    statuses: statuses,
-    printers: printers,
-    pickups: pickups
-  };
+function nextId_(rows,year){
+ var max=0,prefix='PF-'+year+'-';
+ rows.forEach(r=>{var id=clean_(r[1]).toUpperCase();if(validId_(id)&&id.startsWith(prefix))max=Math.max(max,Number(id.slice(prefix.length)));});
+ return prefix+String(max+1).padStart(3,'0');
 }
-
-function applySubmissionsDropdowns() {
-  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  var subSheet = ss.getSheetByName(SHEET_SUBMISSIONS);
-  if (!subSheet) return;
-
-  var lists = getDropdownLists(ss);
-  var numRows = Math.max(subSheet.getMaxRows() - 1, 1); // from row 2 onward
-
-  var statusRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(lists.statuses, true)
-    .setAllowInvalid(false)
-    .build();
-  subSheet.getRange(2, STATUS_COL, numRows, 1).setDataValidation(statusRule);
-
-  var pickupRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(lists.pickups, true)
-    .setAllowInvalid(false)
-    .build();
-  subSheet.getRange(2, PICKUP_STATUS_COL, numRows, 1).setDataValidation(pickupRule);
-
-  // Printer assignment list is optional; only apply if choices exist.
-  if (lists.printers.length > 0) {
-    var printerRule = SpreadsheetApp.newDataValidation()
-      .requireValueInList(lists.printers, true)
-      .setAllowInvalid(false)
-      .build();
-    subSheet.getRange(2, PRINTER_ASSIGNED_COL, numRows, 1).setDataValidation(printerRule);
-  } else {
-    subSheet.getRange(2, PRINTER_ASSIGNED_COL, numRows, 1).clearDataValidations();
-  }
+function normalizedRequest_(body){
+ if(!body||!['student','staff'].includes(body.requestType))throw Error('Invalid request type.');
+ var first=sanitize(body.firstName),last=sanitize(body.lastName),email=clean_(body.email),title=sanitize(body.requestType==='staff'?body.projectName:body.fileName),link=clean_(body.fileLink);
+ if(!first||!last||!title||!email||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||/[,;\r\n]/.test(email))throw Error('Complete the required name, project and email.');
+ if(!/^https:\/\/[^\s]+$/i.test(link)||link.length>500)throw Error('Enter a valid HTTPS file link.');
+ var projectType=body.requestType==='staff'?'Staff print':normalize_(body.projectType,['Class project','Personal Project','Training Keychain','Idea / design help','Other']);
+ if(!projectType)throw Error('Select a project type.');
+ var quantity=body.requestType==='staff'?Number(body.quantity):1;
+ if(!Number.isInteger(quantity)||quantity<1||quantity>50)throw Error('Enter a valid quantity.');
+ var notes=typeof body.notes==='string'?body.notes:'';
+ return {first,last,email,title,link,projectType,quantity,notes};
 }
-
-function generateJobId(sheet) {
-  var lastRow = sheet.getLastRow();
-  var year = new Date().getFullYear().toString().slice(-2);
-  var seq = String(lastRow).padStart(3, '0');
-  return JOB_ID_PREFIX + year + '-' + seq;
+function requestRow_(body,cols,headerLength,id,timestamp){
+ var n=normalizedRequest_(body),r=Array(headerLength).fill('');
+ r[0]=timestamp;r[1]=id;r[2]='Submitted';r[3]=body.requestType;r[4]=literal_(n.first);r[5]=literal_(n.last);
+ r[6]=literal_(body.requestType==='staff'?body.department:'');r[8]=n.projectType;r[9]=literal_(n.title);r[10]=literal_(n.link);
+ r[12]=literal_(body.filamentColor);r[13]=literal_(n.email);r[15]=literal_(n.notes);r[17]='No';
+ if(cols.prod>=0){r[cols.prod]='Submitted';r[cols.pay]='Not recorded';}
+ if(cols.invoice>=0)r[cols.invoice]='Not recorded';
+ return r;
 }
-
-function sanitize(value) {
-  if (value === undefined || value === null) return '';
-  return String(value).replace(/<[^>]*>/g, '').trim().slice(0, 500);
+function json_(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
+function context_(){
+ var ss=SpreadsheetApp.openById(SPREADSHEET_ID),sheet=ss.getSheetByName(SHEET_SUBMISSIONS);
+ if(!sheet)throw Error('Order worksheet is unavailable.');
+ var values=sheet.getDataRange().getValues(),cols=schema_(values[0]);
+ return {ss,sheet,values,cols,rows:values.slice(1)};
 }
-
-// ── Immediate submission confirmation email ──────────────────
-// Sent by doPost() as soon as the row is appended to Submissions.
+function printerOptions_(ss){
+ var sh=ss.getSheetByName(SHEET_DROPDOWN_OPTIONS);
+ if(!sh||sh.getLastRow()<2)return [];
+ return sh.getRange(2,2,sh.getLastRow()-1,1).getValues().map(r=>clean_(r[0])).filter(x=>/^(?:[A-Za-z0-9][A-Za-z0-9 -]{0,30})$/.test(x));
+}
+function doPost(e){
+ var lock=LockService.getScriptLock(),saved=false,id,body,ctx,n;
+ try{
+  var raw=e&&e.postData&&e.postData.contents;if(typeof raw!=='string'||raw.length>16000) return json_({success:false,error:'Invalid request.'});
+  body=JSON.parse(raw);n=normalizedRequest_(body);
+  lock.waitLock(15000);
+  try{
+   ctx=context_();id=nextId_(ctx.rows,new Date().getFullYear().toString().slice(-2));
+   ctx.sheet.appendRow(requestRow_(body,ctx.cols,ctx.values[0].length,id,new Date().toISOString()));
+   SpreadsheetApp.flush();saved=true;
+  }finally{lock.releaseLock();}
+  // Notifications are after commit. A mail failure never reports the saved request as failed.
+  sendSubmissionConfirmation(id,n.first,n.email,body.requestType);
+  sendNewOrderNotification(id,body.requestType,ctx.ss);
+  return json_({success:true,jobId:id});
+ }catch(err){console.error('Print request error (no record details logged).');return saved?json_({success:true,jobId:id}):json_({success:false,error:'Request could not be saved. Check the required fields or contact the print lab.'});}
+}
+function doGet(){
+ try{var c=context_();return json_(publicQueue_(c.rows,c.cols,printerOptions_(c.ss)));}
+ catch(err){console.error('Queue data unavailable.');return json_({error:'Queue unavailable. Contact the print lab.'});}
+}
+function syncQueueSheet(){
+ var c=context_(),q=c.ss.getSheetByName(SHEET_QUEUE);if(!q)return;
+ var rows=[['Job ID','Project Type','Status','Printer Assigned','Pickup Status']].concat(publicQueue_(c.rows,c.cols,printerOptions_(c.ss)).map(x=>[x.jobId,x.projectType,x.status,x.printerAssigned,x.pickupStatus]));
+ q.clearContents();q.getRange(1,1,rows.length,5).setValues(rows);
+}
+function applySubmissionsDropdowns(){
+ var c=context_(),s=c.sheet,p=c.cols.prod>=0?c.cols.prod+1:3,n=Math.max(s.getMaxRows()-1,1);
+ var statuses=c.cols.prod>=0?PRODUCTION:PRODUCTION.concat(['Paid']);
+ function apply(col,choices){s.getRange(2,col,n,1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(choices,true).setAllowInvalid(false).build());}
+ apply(p,statuses);apply(18,['No','Yes','Unknown']);var printers=printerOptions_(c.ss);if(printers.length)apply(17,printers);
+ if(c.cols.pay>=0)apply(c.cols.pay+1,['Not recorded','Awaiting payment','Paid','Waived']);
+ if(c.cols.invoice>=0)apply(c.cols.invoice+1,['Not recorded','Draft prepared','Sent confirmed']);
+ // Do not overwrite existing notes or their validation here; migrate separately with explicit checks.
+}
+function onEditInstallable(e){
+ if(!e||!e.range)return;
+ var sheet=e.range.getSheet();if(sheet.getName()===SHEET_DROPDOWN_OPTIONS){applySubmissionsDropdowns();return;}
+ if(sheet.getName()!==SHEET_SUBMISSIONS||e.range.getRow()===1)return;
+ var c=context_(),col=e.range.getColumn(),end=col+e.range.getNumColumns()-1,activeCol=c.cols.prod>=0?c.cols.prod+1:3;
+ if(![activeCol,12,17,18].some(x=>col<=x&&end>=x))return;
+ syncQueueSheet();
+ if(e.range.getNumRows()!==1||e.range.getNumColumns()!==1||col!==activeCol||e.value===e.oldValue)return;
+ var status=clean_(e.value);if(!['Ready for Pickup','Needs Revision'].includes(status))return;
+ var row=c.values[e.range.getRow()-1];if(!row)return;
+ var jobId=clean_(row[1]).toUpperCase();if(!validId_(jobId)||counts_(c.rows).get(jobId)!==1)return;
+ var email=clean_(row[13])||clean_(row[18]),first=sanitize(row[4]);
+ if(!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||/[,;\r\n]/.test(email))return;
+ var subject=status==='Ready for Pickup'?'Your GCI print is ready for pickup (Job '+jobId+')':'Your GCI print needs revision (Job '+jobId+')';
+ var body='Hi '+(first||'there')+',\n\n'+(status==='Ready for Pickup'?'Your print has passed inspection. Please check your invoice and payment instructions before pickup.':'Please contact the lab operator for revision instructions for this ticket.')+'\n\nJob ID: '+jobId+'\nhttps://print.geneseelearninglab.com\n\nGCI Print Lab';
+ try{GmailApp.sendEmail(email,subject,body);}catch(err){console.error('Status notification failed.');}
+}
+function installStatusTrigger(){
+ var c=context_();applySubmissionsDropdowns();
+ ScriptApp.getProjectTriggers().forEach(t=>{if(t.getHandlerFunction()==='onEditInstallable')ScriptApp.deleteTrigger(t);});
+ ScriptApp.newTrigger('onEditInstallable').forSpreadsheet(c.ss).onEdit().create();
+}
 function sendSubmissionConfirmation(jobId, firstName, email, requestType) {
   try {
     var greeting = firstName ? 'Hi ' + firstName + ',' : 'Hello,';
@@ -248,130 +161,10 @@ function sendSubmissionConfirmation(jobId, firstName, email, requestType) {
   }
 }
 
-// ── Sync the Queue sheet from Submissions ────────────────────
-// Rebuilds the Queue tab so it always mirrors the active jobs visible
-// on the public queue page. Called when Status, Printer Assigned, or
-// Pickup Status changes.
-function syncQueueSheet() {
-  try {
-    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    var subSheet = ss.getSheetByName(SHEET_SUBMISSIONS);
-    var qSheet   = ss.getSheetByName(SHEET_QUEUE);
-    if (!subSheet || !qSheet) return;
 
-    var data = subSheet.getDataRange().getValues();
-    var activeStatuses = ['Waiting', 'Printing', 'Complete', 'Ready for Pickup'];
-
-    // Collect public-safe fields for every active job
-    var queueRows = [['Job ID', 'Project Type', 'Status', 'Printer Assigned', 'Pickup Status']];
-    for (var i = 1; i < data.length; i++) {
-      var row = data[i];
-      var status = String(row[15] || '');
-      if (activeStatuses.indexOf(status) === -1) continue;
-      queueRows.push([
-        String(row[1]  || ''),   // Job ID
-        String(row[7]  || ''),   // Project Type
-        status,                  // Status
-        String(row[16] || ''),   // Printer Assigned
-        String(row[17] || 'No')  // Pickup Status
-      ]);
-    }
-
-    // Clear and rewrite — keeps the tab perfectly in sync with Submissions
-    qSheet.clearContents();
-    qSheet.getRange(1, 1, queueRows.length, 5).setValues(queueRows);
-  } catch (err) {
-    console.error('syncQueueSheet failed: ' + err.message);
-  }
-}
-
-// ── Status-change trigger ────────────────────────────────────
-// Called automatically by an installable onEdit trigger (see Step 2b).
-// • Syncs the Queue sheet on Status, Printer Assigned, or Pickup Status edits.
-// • Emails the submitter when Status becomes "Ready for Pickup" or "Needs Revision".
-function onEditInstallable(e) {
-  if (!e || !e.range) return;
-
-  var sheet = e.range.getSheet();
-  var sheetName = sheet.getName();
-
-  // If dropdown options were edited, immediately re-apply validations.
-  if (sheetName === SHEET_DROPDOWN_OPTIONS) {
-    applySubmissionsDropdowns();
-    return;
-  }
-  if (sheetName !== SHEET_SUBMISSIONS) return;
-
-  var row = e.range.getRow();
-  if (row === 1) return; // skip header
-
-  var firstCol = e.range.getColumn();
-  var lastCol = firstCol + e.range.getNumColumns() - 1;
-  if (lastCol < STATUS_COL || firstCol > PICKUP_STATUS_COL) return;
-
-  // Keep the public-safe Queue tab current when any operational field changes.
-  syncQueueSheet();
-
-  // Bulk edits may affect several jobs, but e.value is only dependable for
-  // a single cell. Avoid sending duplicate or incorrect emails.
-  if (e.range.getNumRows() !== 1 || e.range.getNumColumns() !== 1 || firstCol !== STATUS_COL) return;
-  var newStatus = e.value || '';
-  if (newStatus === e.oldValue) return;
-
-  // Only send email for specific status transitions
-  if (newStatus !== 'Ready for Pickup' && newStatus !== 'Needs Revision') return;
-
-  var rowData = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getValues()[0];
-  var jobId     = String(rowData[1]  || '');
-  var firstName = String(rowData[3]  || '');
-  var email     = String(rowData[18] || ''); // Email column (0-indexed 18)
-
-  if (!email) return; // no email on file — skip silently
-
-  try {
-    var subject, body;
-    if (newStatus === 'Ready for Pickup') {
-      subject = 'Your 3D print is ready for pickup! (Job ' + jobId + ')';
-      body =
-        'Hi ' + firstName + ',\n\n' +
-        'Great news — your 3D print job ' + jobId + ' has passed inspection ' +
-        'and is ready for pickup at the GCI Print Lab.\n\n' +
-        'Stop by during lab hours to collect your print. ' +
-        'If you have any questions, ask your lab operator.\n\n' +
-        '— GCI Print Lab\n' +
-        'https://print.geneseelearninglab.com';
-    } else {
-      subject = 'Action required: your 3D print needs revision (Job ' + jobId + ')';
-      body =
-        'Hi ' + firstName + ',\n\n' +
-        'Your 3D print job ' + jobId + ' could not be approved as submitted. ' +
-        'Please review the feedback from your lab operator and resubmit your file.\n\n' +
-        'Visit the submission page to try again:\n' +
-        'https://print.geneseelearninglab.com/requests.html\n\n' +
-        '— GCI Print Lab';
-    }
-    GmailApp.sendEmail(email, subject, body);
-  } catch (err) {
-    console.error('Email notification failed for job ' + jobId + ': ' + err.message);
-  }
-}
-
-// ── Run this ONCE to register the installable trigger ────────
-// Open the Apps Script editor, select this function from the dropdown,
-// and click Run. You only need to do this one time per deployment.
-function installStatusTrigger() {
-  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  applySubmissionsDropdowns();
-
-  // Remove any existing copies to avoid duplicate triggers
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'onEditInstallable') {
-      ScriptApp.deleteTrigger(t);
-    }
-  });
-  ScriptApp.newTrigger('onEditInstallable')
-    .forSpreadsheet(ss)
-    .onEdit()
-    .create();
-  console.log('Status notification trigger installed successfully.');
+function sendNewOrderNotification(jobId,requestType,spreadsheet){
+ try{
+ var recipients=(PropertiesService.getScriptProperties().getProperty('NEW_ORDER_NOTIFICATION_EMAIL')||'').split(',').map(s=>s.trim().toLowerCase()).filter((s,i,a)=>s&&a.indexOf(s)===i);
+ recipients.forEach(recipient=>{try{GmailApp.sendEmail(recipient,'New Print Lab order | '+jobId,'A new '+requestType+' print order was saved.\n\nJob ID: '+jobId+'\n\nReview it in Order Management: '+spreadsheet.getUrl());}catch(err){console.error('New order notification failed.');}});
+ }catch(err){console.error('New order notification failed.');}
 }
