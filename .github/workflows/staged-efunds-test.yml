@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/invoice-payment.test.cjs
-      - run: npm install --no-save --ignore-scripts playwright@1.62.1
+      - run: npm install --no-save --ignore-scripts playwright@1.62.1 pngjs@7.0.0 jsqr@1.4.0
       - run: npx playwright install --with-deps chromium
       - run: |
           mkdir -p visual-check
