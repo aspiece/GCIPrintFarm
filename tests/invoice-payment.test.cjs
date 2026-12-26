@@ -9,16 +9,16 @@ const price=fs.readFileSync(path.join(root,'print-pricing.js'),'utf8');
 const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(x=>x[1]);
 const events={};let clipboard=[], alerts=[], valid=true, copied=true;
-const el=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,style:{},textContent:'',focus(){},select(){},setSelectionRange(){},removeAttribute(name){delete this[name]}}]));
+const el=Object.fromEntries(ids.map(id=>[id,{value:'',checked:false,style:{},textContent:'',focus(){},select(){},setSelectionRange(){},removeAttribute(name){delete this[name]},addEventListener(){},replaceChildren(){},add(){}}]));
 el.invoiceForm.checkValidity=()=>valid;el.invoiceForm.reportValidity=()=>{};el.invoiceForm.addEventListener=(name,fn)=>events[name]=fn;
 el.invoiceForm.reset=()=>{};
 const win={};const doc={getElementById:id=>el[id],activeElement:null,createElement:()=>({value:'',style:{},focus(){},select(){},setSelectionRange(){},remove(){}}),body:{appendChild(){}},execCommand:()=>copied};
-const context=vm.createContext({window:win,document:doc,navigator:{clipboard:{writeText:async v=>clipboard.push(v)}},alert:m=>alerts.push(m),confirm:()=>true,Date,Math,Number});
+const context=vm.createContext({window:win,document:doc,navigator:{clipboard:{writeText:async v=>clipboard.push(v)}},alert:m=>alerts.push(m),confirm:()=>true,Date,Math,Number,Option:function(text,value){this.text=text;this.value=value;}});
 vm.runInContext(price,context);vm.runInContext(script,context);
 const run=src=>vm.runInContext(src,context);
 function fixture(){Object.assign(el.clientName,{value:'Demo <img src=x onerror=alert(1)>'});el.clientEmail.value='test@example.invalid';el.ticketNumber.value='TEST-0002';el.printTime.value='2.5';el.filamentGrams.value='150';el.quantity.value='2';el.designFee.checked=true;el.taxExempt.checked=false;el.printDescription.value='Fictional print';el.notes.value='<script>bad()</script>'}
 (async()=>{
- fixture();events.input();assert.equal(el.estimateTotal.textContent,'$27.86');assert.equal(el.estimateMachine.textContent,'$11.50');assert.equal(el.estimateMaterial.textContent,'$6.00');assert.equal(el.estimateDesign.textContent,'$10.00');assert.equal(el.estimateTax.textContent,'$0.36');run('generateInvoice()');
+ const clean=run("publicQueueJobs([{jobId:'PF-26-001',status:'Ready for Pickup',projectType:'Test <tag>',pickupStatus:'No',firstName:'PRIVATE',email:'PRIVATE',fileLink:'PRIVATE'},{jobId:'PF-26-002',status:'Complete',projectType:'Closed',pickupStatus:'Yes'},{jobId:'PF-26-003',status:'Waiting',projectType:'Duplicate',pickupStatus:'No'},{jobId:'PF-26-003',status:'Printing',projectType:'Duplicate',pickupStatus:'No'}])");assert.equal(JSON.stringify(clean),JSON.stringify([{id:'PF-26-001',status:'Ready for Pickup',project:'Test <tag>'}]));fixture();events.input();assert.equal(el.estimateTotal.textContent,'$27.86');assert.equal(el.estimateMachine.textContent,'$11.50');assert.equal(el.estimateMaterial.textContent,'$6.00');assert.equal(el.estimateDesign.textContent,'$10.00');assert.equal(el.estimateTax.textContent,'$0.36');run('generateInvoice()');
  assert.equal(el.paymentAmount.value,'27.86');assert.equal(el.paymentReference.value,'Demo <img src=x onerror=alert(1)> | TEST-0002');
  assert.equal(el.emailSection.style.display,'block');assert.ok(el.invoiceBox.textContent.includes('TOTAL DUE: $27.86'));assert.ok(el.invoiceBox.textContent.includes('<script>bad()</script>'));
  assert.equal(el.invoiceBox.textContent,el.invoiceBoxPlain.value);
