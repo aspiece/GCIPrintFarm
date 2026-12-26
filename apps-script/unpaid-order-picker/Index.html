@@ -92,6 +92,25 @@
     #details-heading { scroll-margin-top:calc(var(--nav-height) + 1rem); }
     @media(max-width:900px){ .dash-stats {grid-template-columns:repeat(3,minmax(0,1fr));} }
     @media(max-width:600px){ .dash-stats {grid-template-columns:repeat(2,minmax(0,1fr));} .dash-stat {padding:.8rem;min-height:95px;} .dash-filterbar{grid-template-columns:minmax(0,1fr);} .dash-list li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;} .dash-list li > :first-child{grid-column:1/-1;} .dash-list li .btn{width:100%;} .order-dashboard .card{padding:var(--space-4);} }
+ 
+    .dash-row-actions {display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;}
+    .order-edit-dialog {width:min(640px,calc(100% - 2rem));max-height:90vh;overflow:auto;margin:auto;border:1px solid var(--color-border-strong);border-radius:var(--radius-lg);background:var(--color-surface);color:var(--color-text);padding:var(--space-5);}
+    .order-edit-dialog::backdrop{background:rgba(0,0,0,.65);}
+    .edit-dialog-top {display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem;margin-bottom:.75rem;}
+    .edit-dialog-top h2{margin:0;font-size:var(--text-xl);overflow-wrap:anywhere;}
+    .edit-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.8rem;}
+    .edit-full{grid-column:1/-1;}
+    .edit-fields label{display:block;margin-bottom:.35rem;font-size:var(--text-sm);font-weight:600;}
+    .edit-fields .form-input{width:100%;min-width:0;}
+    .edit-field-help{font-size:var(--text-xs);color:var(--color-text-muted);}
+    .edit-check{display:flex;align-items:flex-start;gap:.5rem;margin:.75rem 0;}
+    .edit-check input{width:20px;height:20px;flex:0 0 auto;}
+    .edit-dialog-actions{display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;margin-top:1rem;}
+    .edit-dialog-actions .btn,.dash-row-actions .btn{min-height:44px;white-space:normal;}
+    .edit-dialog-top .btn{min-height:44px;flex:0 0 auto;}
+    .order-edit-dialog [hidden]{display:none!important;}
+    .edit-dialog-feedback{font-size:var(--text-sm);margin:.6rem 0;min-height:1.3em;overflow-wrap:anywhere;}
+    @media(max-width:600px){.edit-fields{grid-template-columns:minmax(0,1fr);}.order-edit-dialog{padding:var(--space-4);}.dash-row-actions{flex-direction:column;}.dash-row-actions .btn{width:100%;}}
 </style>
 </head>
 <body data-page="invoice" data-operator-email="<?= operatorEmail ?>">
@@ -153,10 +172,11 @@
               <option>All unpaid</option><option>Order received</option><option>Needs follow-up</option><option>Ready to invoice</option><option>Invoice draft prepared</option><option>Invoice sent</option>
             </select></div>
           </div>
+          <p class="invoice-note" id="dashboardEditStatus" aria-live="polite"></p>
           <p class="dash-result" id="dashboardStatus" role="status" aria-live="polite">Loading orders…</p>
           <ul class="dash-list" id="dashboardList" aria-label="Matching orders"></ul>
           <div class="dash-footer"><span class="invoice-note" id="dashboardPage"></span><div class="dash-actions"><button type="button" class="btn btn--secondary" id="dashboardPrev" disabled>Previous</button><button type="button" class="btn btn--secondary" id="dashboardNext" disabled>Next</button></div></div>
-          <p class="invoice-note mt-4">The dashboard and invoice generator read orders only. Record corrections, sent invoices and verified payments in Order Management.</p>
+          <p class="invoice-note mt-4">Use Edit order to update the school sheet. Mark invoices sent only after actually sending them. Staff verify eFunds receipts before marking Paid.</p>
         </section>
       </div>
     </section>
@@ -314,6 +334,27 @@
         </div>
       </div>
     </section>
+  
+    <dialog class="order-edit-dialog" id="orderEditDialog" aria-labelledby="orderEditTitle">
+      <div class="edit-dialog-top"><div><p class="invoice-kicker">Update school order</p><h2 id="orderEditTitle">Edit order</h2></div><button type="button" class="btn btn--secondary" id="orderEditClose" aria-label="Close edit order">Close</button></div>
+      <p id="editDialogFeedback" class="edit-dialog-feedback" role="status" aria-live="polite">Loading order…</p>
+      <form id="orderEditForm" hidden>
+        <div class="edit-fields">
+          <div><label for="editFirstName">First name</label><input class="form-input" id="editFirstName" maxlength="100" autocomplete="off"></div>
+          <div><label for="editLastName">Last name</label><input class="form-input" id="editLastName" maxlength="100" autocomplete="off"></div>
+          <div class="edit-full"><label for="editEmail">Customer email</label><input type="email" class="form-input" id="editEmail" maxlength="254" autocomplete="off"></div>
+          <div class="edit-full"><label for="editProject">Project name</label><input class="form-input" id="editProject" maxlength="500"></div>
+          <div><label for="editQuantity">Quantity</label><input type="number" class="form-input" id="editQuantity" min="1" max="1000" step="1"></div>
+          <div><label for="editStatus">Order status</label><select class="form-input" id="editStatus"><option>Order received</option><option>Needs follow-up</option><option>Ready to invoice</option><option>Invoice draft prepared</option><option>Invoice sent</option><option>Paid</option><option>Cancelled</option></select></div>
+          <div class="edit-full" id="editAmountWrap" hidden><label for="editAmount">Invoice or verified payment amount (USD)</label><input type="number" class="form-input" id="editAmount" min=".01" max="100000" step=".01" inputmode="decimal"></div>
+          <div class="edit-full" id="editReceiptWrap" hidden><label for="editReceipt">eFunds receipt reference</label><input class="form-input" id="editReceipt" maxlength="120"><p class="edit-field-help">Enter the payment confirmation reference only. Never enter payment card or bank details.</p></div>
+        </div>
+        <label class="edit-check" id="editConfirmWrap" hidden><input type="checkbox" id="editConfirm"><span id="editConfirmText"></span></label>
+        <p class="invoice-note mt-4">Changes are recorded under your school account. This does not send an email or process payment.</p>
+        <div class="edit-dialog-actions"><button type="button" class="btn btn--secondary" id="orderEditCancel">Cancel</button><button type="submit" class="btn btn--primary invoice-primary" id="orderEditSave">Save to order sheet</button></div>
+      </form>
+    </dialog>
+
   </main>
   <footer class="site-footer" aria-label="Site footer">
     <div class="container">
@@ -478,7 +519,8 @@
                     byId('queueOrder').value=job.id;byId('loadQueueOrder').disabled=false;
                     useQueueOrder();
                 });
-                li.append(info,state,button);list.append(li);
+                const controls=document.createElement('div');controls.className='dash-row-actions';controls.append(button);
+                const edit=document.createElement('button');edit.type='button';edit.className='btn btn--secondary';edit.textContent='Edit order';edit.setAttribute('aria-label','Edit order '+job.id);edit.addEventListener('click',()=>openOrderEdit(job.id));controls.append(edit);li.append(info,state,controls);list.append(li);
             }
             byId('dashboardStatus').textContent=(matches.length?matches.length+' matching order'+(matches.length===1?'':'s')+'.':'No orders match this filter.')+dashboardWarning;
             byId('dashboardPage').textContent=matches.length?('Showing '+(dashboardPage*pageSize+1)+'–'+Math.min(matches.length,(dashboardPage+1)*pageSize)+' of '+matches.length):'';
@@ -491,6 +533,63 @@
         byId('dashboardNext').addEventListener('click',()=>{dashboardPage++;renderDashboard();});
         byId('dashboardRefresh').addEventListener('click',refreshInvoiceQueue);
         byId('dashboardManual').addEventListener('click',()=>{byId('clientName').focus();});
+
+
+        let editingOrder=null,editRequestToken=0,editSaving=false;
+        const editIdMap={firstName:'editFirstName',lastName:'editLastName',email:'editEmail',project:'editProject',quantity:'editQuantity',status:'editStatus'};
+        function dialogMessage(text){byId('editDialogFeedback').textContent=text;}
+        function closeOrderEdit(){if(editSaving)return;editRequestToken++;editingOrder=null;byId('orderEditDialog').close();}
+        function statusConfirmControls(){
+            if(!editingOrder)return;
+            const status=byId('editStatus').value,changed=status!==editingOrder.status;
+            const sent=changed&&status==='Invoice sent',paid=changed&&status==='Paid',cancelled=changed&&status==='Cancelled';
+            byId('editAmountWrap').hidden=!(sent||paid);byId('editReceiptWrap').hidden=!paid;byId('editConfirmWrap').hidden=!(sent||paid||cancelled);
+            byId('editAmount').required=sent||paid;byId('editReceipt').required=paid;byId('editConfirm').required=sent||paid||cancelled;
+            byId('editConfirm').checked=false;
+            byId('editConfirmText').textContent=paid?'I verified the eFunds payment amount and receipt against this ticket.':sent?'I sent the invoice from my school email and included every required CC.':cancelled?'I confirm this order should be cancelled without sending an invoice.':'';
+            if((sent||paid)&&!byId('editAmount').value&&byId('ticketNumber').value.trim()===editingOrder.id&&byId('paymentAmount').value.trim())byId('editAmount').value=byId('paymentAmount').value;
+        }
+        function openOrderEdit(id){
+            const token=++editRequestToken;editingOrder=null;editSaving=false;
+            byId('orderEditForm').reset();byId('orderEditForm').hidden=true;byId('orderEditSave').disabled=false;byId('orderEditTitle').textContent='Edit order '+id;dialogMessage('Loading order…');
+            if(!byId('orderEditDialog').open)byId('orderEditDialog').showModal();
+            if(typeof google==='undefined'||!google.script||!google.script.run){dialogMessage('Order editing is unavailable.');return;}
+            google.script.run.withSuccessHandler(result=>{
+                if(token!==editRequestToken||!byId('orderEditDialog').open)return;
+                if(!result||result.id!==id||!result.revision){dialogMessage('Order could not be loaded.');return;}
+                editingOrder=result;
+                for(const [key,field] of Object.entries(editIdMap))byId(field).value=result[key]??'';
+                byId('editStatus').querySelector('option[value="Paid"],option:nth-child(6)').disabled=!result.canPay;
+                byId('orderEditForm').hidden=false;
+                dialogMessage(result.emailConflict?'Email addresses conflict in the sheet. Confirm the correct address if changing it.':'Review the order details and save only the changes you intend.');
+                statusConfirmControls();byId('editFirstName').focus();
+            }).withFailureHandler(error=>{if(token===editRequestToken)dialogMessage(error?.message||'Order could not load.');}).getOrderEditModel(id);
+        }
+        byId('orderEditClose').addEventListener('click',closeOrderEdit);byId('orderEditCancel').addEventListener('click',closeOrderEdit);
+        byId('orderEditDialog').addEventListener('cancel',event=>{event.preventDefault();closeOrderEdit();});
+        byId('editStatus').addEventListener('change',statusConfirmControls);
+        byId('orderEditForm').addEventListener('submit',event=>{
+            event.preventDefault();if(!editingOrder||editSaving)return;
+            const patch={};
+            for(const [key,field] of Object.entries(editIdMap)){
+                const raw=byId(field).value.trim(),before=editingOrder[key]==null?'':String(editingOrder[key]);
+                if(raw===before)continue;
+                if(key==='quantity'){if(!raw){dialogMessage('Enter a valid quantity.');return;}patch[key]=Number(raw);}else patch[key]=raw;
+            }
+            const newStatus=patch.status||editingOrder.status;
+            if(newStatus!==editingOrder.status&&['Invoice sent','Paid'].includes(newStatus)){
+                patch.amount=Number(byId('editAmount').value);if(newStatus==='Invoice sent')patch.confirmSent=byId('editConfirm').checked;else {patch.confirmPaid=byId('editConfirm').checked;patch.receipt=byId('editReceipt').value.trim();}
+            }
+            if(newStatus==='Cancelled'&&newStatus!==editingOrder.status)patch.confirmCancelled=byId('editConfirm').checked;
+            if(!Object.keys(patch).length){dialogMessage('No changes to save.');return;}
+            editSaving=true;byId('orderEditSave').disabled=true;byId('orderEditClose').disabled=true;byId('orderEditCancel').disabled=true;dialogMessage('Saving…');
+            const ticket=editingOrder.id;
+            const unlock=()=>{editSaving=false;byId('orderEditSave').disabled=false;byId('orderEditClose').disabled=false;byId('orderEditCancel').disabled=false;};
+            google.script.run.withSuccessHandler(result=>{
+                unlock();if(!result?.saved){dialogMessage('Save could not be verified. Refresh before retrying.');return;}
+                closeOrderEdit();byId('dashboardEditStatus').textContent=ticket+': '+result.message;refreshInvoiceQueue();
+            }).withFailureHandler(error=>{unlock();dialogMessage(error?.message||'Save failed. Refresh the order before retrying.');}).saveOrderEdit(ticket,editingOrder.revision,patch);
+        });
 
         let availableQueueJobs = new Map();
         let queueRequestId = 0;
