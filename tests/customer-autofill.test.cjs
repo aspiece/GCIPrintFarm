@@ -3,18 +3,18 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const code=fs.readFileSync(path.join(__dirname,'../apps-script/unpaid-order-picker/Code.gs'),'utf8');
 let props={APP_MODE:'LIVE',SCHOOL_DOMAIN:'example.invalid',ACCESS_POLICY:'DOMAIN',ORDER_SHEET_ID:'TEST-SHEET',CUSTOMER_AUTOFILL_OPERATORS_JSON:JSON.stringify(['authorized@example.invalid'])};
 let actor='other@example.invalid',calls=[],pairs=[['Job ID','Status'],['PF-99-001','Order received'],['PF-99-002','Paid'],['PF-99-003','Cancelled'],['PF-99-004','Order received'],['PF-99-004','Needs follow-up']];
-let selected=['PF-99-001','Order received','staff','Fake','Customer'],n='test@example.invalid',s='',badHeader=false;
+let selected=['PF-99-001','Order received','staff','Fake','Customer'],n='test@example.invalid',s='',notes='Quantity: 4\\nInternal note',quantity='',badHeader=false;
 const mock={PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},Session:{getActiveUser:()=>({getEmail:()=>actor})},Sheets:{Spreadsheets:{Values:{batchGet:(id,o)=>{
  assert.equal(id,'TEST-SHEET');calls.push(o.ranges);
- if(o.ranges[0]==='Submissions!B1:C')return {valueRanges:[{values:pairs},{values:[[badHeader?'Wrong':'Request Type','First Name','Last Name']]},{values:[['email']]},{values:[['Email']]}]};
- assert.deepEqual(Array.from(o.ranges),['Submissions!B2:F2','Submissions!N2:N2','Submissions!S2:S2']);return {valueRanges:[{values:[selected]},{values:[[n]]},{values:[[s]]}]};
+ if(o.ranges[0]==='Submissions!B1:C')return {valueRanges:[{values:pairs},{values:[[badHeader?'Wrong':'Request Type','First Name','Last Name']]},{values:[['email']]},{values:[['Email']]},{values:[['Notes']]},{values:[['Quantity']]}]};
+ assert.deepEqual(Array.from(o.ranges),['Submissions!B2:F2','Submissions!N2:N2','Submissions!S2:S2','Submissions!P2:P2','Submissions!U2:U2']);return {valueRanges:[{values:[selected]},{values:[[n]]},{values:[[s]]},{values:[[notes]]},{values:[[quantity]]}]};
  }}}}};
 const ctx=vm.createContext(mock);vm.runInContext(code,ctx);const get=id=>ctx.getOrderCustomer(id);
 assert.equal(get('PF-99-001').allowed,false);assert.equal(calls.length,0);
 actor='wrong@another.invalid';assert.throws(()=>get('PF-99-001'),/Access denied/);assert.equal(calls.length,0);
 actor='authorized@example.invalid';props.CUSTOMER_AUTOFILL_OPERATORS_JSON='invalid';assert.equal(get('PF-99-001').allowed,false);assert.equal(calls.length,0);
 props.CUSTOMER_AUTOFILL_OPERATORS_JSON='["authorized@example.invalid"]';
-let a=get('PF-99-001');assert.equal(a.name,'Fake Customer');assert.equal(a.email,'test@example.invalid');assert.equal(calls.length,2);
+let a=get('PF-99-001');assert.equal(a.name,'Fake Customer');assert.equal(a.email,'test@example.invalid');assert.equal(calls.length,2);assert.equal(a.quantity,4);quantity=2;assert.equal(get('PF-99-001').quantity,2);quantity='';
 assert.equal(get('PF-99-002').email,'');assert.equal(get('PF-99-003').email,'');assert.equal(get('PF-99-004').email,'');
 let before=calls.length;assert.equal(get('invalid').email,'');assert.equal(calls.length,before);
 s='another@example.invalid';assert.equal(get('PF-99-001').email,'');s='';
@@ -22,5 +22,5 @@ n='';s='legacy@example.invalid';assert.equal(get('PF-99-001').email,'legacy@exam
 selected=['PF-99-001','Order received','unknown','Fake','Customer'];assert.equal(get('PF-99-001').email,'');
 selected=['PF-99-999','Order received','staff','Fake','Customer'];assert.equal(get('PF-99-001').email,'');
 badHeader=true;assert.throws(()=>get('PF-99-001'),/fields changed/);badHeader=false;
-props.APP_MODE='TEST';before=calls.length;assert.equal(get('PF-99-003').name,'Fictional Customer');assert.equal(calls.length,before);
+props.CUSTOMER_AUTOFILL_POLICY='DOMAIN';actor='other@example.invalid';assert.equal(get('PF-99-001').allowed,true);actor='wrong@another.invalid';assert.throws(()=>get('PF-99-001'),/Access denied/);actor='authorized@example.invalid';props.CUSTOMER_AUTOFILL_POLICY='ALLOWLIST';props.APP_MODE='TEST';before=calls.length;assert.equal(get('PF-99-003').name,'Fictional Customer');assert.equal(calls.length,before);
 console.log('PASS: only explicit school operators can read selected customer fields; paid, cancelled, duplicate, malformed, moved and ambiguous orders fail safely. Synthetic test mode reads no real data.');
