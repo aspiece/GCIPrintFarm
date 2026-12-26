@@ -318,129 +318,7 @@
                 byId('estimateNote').textContent = 'Enter valid hours, whole grams and quantity.';
                 return;
             }
-            for (const [id, key] of Object.entries(fields)) byId(id).textContent = '        function generateInvoice() {
-            const form = byId('invoiceForm');
-            if (!form.checkValidity()) {
-                invalidatePreview();
-                form.reportValidity();
-                return;
-            }
-            const client = byId('clientName').value.trim();
-            const email = byId('clientEmail').value.trim();
-            const ticket = byId('ticketNumber').value.trim();
-            const description = byId('printDescription').value.trim();
-            const notes = byId('notes').value.trim();
-            if (!client || !email || !ticket || !description) {
-                invalidatePreview(); alert('Please complete the required information.'); return;
-            }
-            const hours = Number(byId('printTime').value);
-            const grams = Number(byId('filamentGrams').value);
-            const quantity = Number(byId('quantity').value);
-            const design = byId('designFee').checked;
-            const exempt = byId('taxExempt').checked;
-            let pricing;
-            try { pricing = invoicePricing(hours, grams, quantity, design, exempt); }
-            catch (error) { invalidatePreview(); alert(error.message); return; }
-
-            const money = value => '$' + value.toFixed(2);
-            const amount = pricing.total.toFixed(2);
-            const reference = client + ' | ' + ticket;
-            const lines = [
-                '========================================',
-                'GENESEE CAREER INSTITUTE',
-                'Student Helpdesk - 3D Print Service',
-                '2413 Maple Ave, Flint, MI 48507',
-                '========================================',
-                '',
-                'Ticket #: ' + ticket,
-                'Date: ' + new Date().toLocaleDateString(),
-                '',
-                'Client: ' + client,
-                'Email: ' + email,
-                '',
-                'Print Description: ' + description,
-                '',
-                '----------------------------------------',
-                'Print Details:',
-                '  Quantity: ' + quantity,
-                '  Print Time: ' + hours.toFixed(2) + ' hours each',
-                '  Filament Used: ' + grams + 'g each (' + (grams / 1000).toFixed(3) + ' kg)',
-                '',
-                'Charges:',
-                'Machine/Print Time Cost: ' + money(pricing.machineCost),
-                'Material Cost: ' + money(pricing.materialCost),
-                'Additional Fees: ' + money(pricing.additionalFees),
-                'Subtotal: ' + money(pricing.subtotal),
-                'Sales Tax (6% on material' + (exempt ? '; exempt' : '') + '): ' + money(pricing.salesTax),
-                '----------------------------------------',
-                'TOTAL DUE: ' + money(pricing.total),
-                '========================================',
-                '',
-                ...(notes ? ['Notes: ' + notes, ''] : []),
-                'PAY ONLINE (GCI Computer Helpdesk)',
-                '1. Open eFunds: ' + PAYMENT_URL,
-                '2. Enter the amount: ' + amount,
-                '3. Name & Ticket #: ' + reference,
-                '4. Review the cart, complete payment in eFunds, and keep your receipt reference.',
-                'eFunds may show a separate convenience fee.',
-                '',
-                'Questions? Email: studenthelpdesk@geneseeisd.org',
-                'Thank you for using GCI Student Helpdesk!'
-            ];
-            const text = lines.join('\n');
-            byId('subjectBox').value = 'GCI 3D Print Invoice #' + ticket;
-            // Data typed into the form stays literal text, never executable markup.
-            byId('invoiceBox').textContent = text;
-            byId('invoiceBoxPlain').value = text;
-            byId('paymentAmount').value = amount;
-            byId('paymentReference').value = reference;
-            byId('paymentLink').href = PAYMENT_URL;
-            byId('payment-status').textContent = '';
-            generated = true;
-            byId('emailSection').style.display = 'block';
-            byId('review-heading').focus({preventScroll: true});
-            if (typeof byId('review-heading').scrollIntoView === 'function') byId('review-heading').scrollIntoView({block:'start',behavior:'auto'});
-        }
-
-        async function copyText(value, label, visibleField) {
-            if (!generated || !value) return false;
-            let ok = false;
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(value);
-                    ok = true;
-                }
-            } catch (_) { /* Use the manual selection fallback below. */ }
-            if (!ok) {
-                const oldFocus = document.activeElement;
-                const field = visibleField || document.createElement('textarea');
-                if (!visibleField) {
-                    field.value = value;
-                    field.style.position = 'fixed';
-                    field.style.opacity = '0';
-                    document.body.appendChild(field);
-                }
-                try {
-                    field.focus(); field.select(); field.setSelectionRange(0, value.length);
-                    ok = document.execCommand('copy') === true;
-                } catch (_) { ok = false; }
-                if (!visibleField) { field.remove(); if (oldFocus) oldFocus.focus(); }
-            }
-            const message = ok ? label + ' copied. Paste it in eFunds or your email as needed.' :
-                'Copy unavailable. Select and copy the displayed ' + label.toLowerCase() + ' manually.';
-            byId('payment-status').textContent = message;
-            if (label === 'Invoice email' || label === 'Subject') alert(message);
-            return ok;
-        }
-
-        function copyPaymentField(id, label) {
-            if (!['paymentAmount', 'paymentReference'].includes(id)) return false;
-            return copyText(byId(id).value, label, byId(id));
-        }
-        function copyInvoice() { return copyText(byId('invoiceBoxPlain').value, 'Invoice email'); }
-        function copySubject() { return copyText(byId('subjectBox').value, 'Subject', byId('subjectBox')); }
-    </script>
- + pricing[key].toFixed(2);
+            for (const [id, key] of Object.entries(fields)) byId(id).textContent = '$' + pricing[key].toFixed(2);
             byId('estimateNote').textContent = 'Review the invoice before sending. eFunds may add a separate convenience fee.';
         }
 
@@ -455,7 +333,6 @@
             event.preventDefault();
             generateInvoice();
         });
-        // Compute the initial estimate once without creating or saving an invoice.
         updateEstimate();
 
         function resetForm() {
@@ -546,6 +423,8 @@
             byId('payment-status').textContent = '';
             generated = true;
             byId('emailSection').style.display = 'block';
+            byId('review-heading').focus({preventScroll: true});
+            if (typeof byId('review-heading').scrollIntoView === 'function') byId('review-heading').scrollIntoView({block:'start',behavior:'auto'});
         }
 
         async function copyText(value, label, visibleField) {
