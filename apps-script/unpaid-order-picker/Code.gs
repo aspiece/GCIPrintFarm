@@ -7,6 +7,7 @@
  * ACCESS_POLICY=DOMAIN|ALLOWLIST (explicit setting),
  * OPERATOR_ROLES_JSON={"approved-school-email":"staff"|"operator"} (optional only for ALLOWLIST),
  * ORDER_SHEET_ID=<school-owned spreadsheet ID> (LIVE only).
+ * CUSTOMER_AUTOFILL_OPERATORS_JSON=["authorized-school-account"] (private exact allowlist).
  */
 function config_() {
   const p=PropertiesService.getScriptProperties();
@@ -18,7 +19,9 @@ function config_() {
   const domain=String(p.getProperty('SCHOOL_DOMAIN')||'').trim().toLowerCase();
   const policy=p.getProperty('ACCESS_POLICY');
   if(!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)||!['DOMAIN','ALLOWLIST'].includes(policy))throw new Error('App is not configured.');
-  return {mode,roles,domain,policy,id:p.getProperty('ORDER_SHEET_ID')||''};
+  let customerOperators=[];
+  try { const raw=JSON.parse(p.getProperty('CUSTOMER_AUTOFILL_OPERATORS_JSON')||'[]'); if(Array.isArray(raw))customerOperators=raw.filter(x=>typeof x==='string').map(x=>x.trim().toLowerCase()); }catch(e){ /* Fail closed for customer details. */ }
+  return {mode,roles,domain,policy,customerOperators,id:p.getProperty('ORDER_SHEET_ID')||''};
 }
 function requireOperator_(c) {
   // Never use getEffectiveUser(): an owner-executed app would treat visitors as its owner.
@@ -81,4 +84,44 @@ function listUnpaidOrders() {
   if(pairs.length>10000)throw new Error('Order source exceeds the configured scan limit.');
   const projects=pairs.map((_,i)=>right[i+1]||[]);
   return unpaidFromRows_(pairs,projects,pairs.map((_,i)=>quantities[i+1]||[]));
+}
+
+/** Retrieve a selected order's customer details only for explicit approved school operators.
+ * Never include customer fields in the list/dashboard response. No writes or new OAuth scopes.
+ */
+function getOrderCustomer(ticket){
+  const c=config_(),actor=requireOperator_(c);
+  if(!c.customerOperators.includes(actor.email))return {allowed:false,message:'Enter the customer details manually.'};
+  const id=String(ticket||'').trim().toUpperCase();
+  if(!/^PF-\d{2}-\d{3,9}$/.test(id))return {allowed:true,name:'',email:'',message:'Enter customer details manually for this ticket.'};
+  if(c.mode==='TEST'){
+    if(!['PF-99-002','PF-99-003','PF-99-004'].includes(id))return {allowed:true,name:'',email:'',message:'Fictional ticket unavailable.'};
+    return {allowed:true,name:'Fictional Customer',email:'test@example.invalid',message:'Customer details loaded. Confirm before sending.'};
+  }
+  if(!c.id)throw Error('Order source is not configured.');
+  const lookup=Sheets.Spreadsheets.Values.batchGet(c.id,{ranges:['Submissions!B1:C','Submissions!D1:F1','Submissions!N1:N1','Submissions!S1:S1'],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+  const rr=lookup.valueRanges||[];
+  if(rr.length!==4||rr[0].values?.[0]?.[0]!=='Job ID'||rr[0].values?.[0]?.[1]!=='Status'||
+     rr[1].values?.[0]?.join('|')!=='Request Type|First Name|Last Name'||
+     String(rr[2].values?.[0]?.[0]).toLowerCase()!=='email'||String(rr[3].values?.[0]?.[0]).toLowerCase()!=='email')throw Error('Order worksheet fields changed.');
+  const rows=rr[0].values||[];
+  if(rows.length>10001)throw Error('Order source exceeds scan limit.');
+  const matches=[];
+  for(let i=1;i<rows.length;i++)if(String(rows[i]?.[0]||'').trim().toUpperCase()===id)matches.push(i+1);
+  const manual={allowed:true,name:'',email:'',message:'This ticket requires manual review. Confirm the customer details in Order Management.'};
+  if(matches.length!==1||['paid','cancelled'].includes(String(rows[matches[0]-1]?.[1]||'').trim().toLowerCase()))return manual;
+  const row=matches[0];
+  const selected=Sheets.Spreadsheets.Values.batchGet(c.id,{ranges:['Submissions!B'+row+':F'+row,'Submissions!N'+row+':N'+row,'Submissions!S'+row+':S'+row],majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
+  const values=selected.valueRanges||[];
+  if(values.length!==3)return manual;
+  const head=values[0].values?.[0]||[];
+  if(String(head[0]||'').trim().toUpperCase()!==id||['paid','cancelled'].includes(String(head[1]||'').trim().toLowerCase())||
+    !['staff','student'].includes(String(head[2]||'').trim().toLowerCase()))return manual;
+  const name=(String(head[3]||'').trim()+' '+String(head[4]||'').trim()).trim().replace(/[\r\n\t]+/g,' ').slice(0,200);
+  function emailValue(v){const e=String(v||'').trim();return e.length<=254&&!/[,;\r\n]/.test(e)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)?e:'';}
+  const first=emailValue(values[1].values?.[0]?.[0]),second=emailValue(values[2].values?.[0]?.[0]);
+  if(first&&second&&first.toLowerCase()!==second.toLowerCase())return manual;
+  const email=first||second;
+  if(!name||!email)return manual;
+  return {allowed:true,name,email,message:'Customer details loaded from the selected order. Confirm before sending.'};
 }
