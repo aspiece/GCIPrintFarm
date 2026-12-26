@@ -64,7 +64,35 @@
       .invoice-copy-row { grid-template-columns: minmax(0,1fr); }
       .invoice-layout .form-row { grid-template-columns: minmax(0,1fr); }
     }
-  </style>
+  
+    .order-dashboard { padding: var(--space-8) 0 var(--space-10); }
+    .dash-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
+    .dash-header h2 { margin:0 0 .5rem; }
+    .dash-actions { display:flex; flex-wrap:wrap; gap:.6rem; }
+    .dash-stats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:var(--space-3); margin:var(--space-5) 0; }
+    .dash-stat { text-align:left; border:1px solid var(--color-border-strong); background:var(--color-surface); color:var(--color-text); border-radius:var(--radius-lg); padding:var(--space-4); min-width:0; min-height:105px; }
+    button.dash-stat { cursor:pointer; font:inherit; }
+    button.dash-stat[aria-pressed="true"] { border:2px solid var(--color-link); }
+    .dash-stat strong { display:block; font-size:clamp(1.75rem,4vw,2.35rem); line-height:1.1; color:var(--color-link); margin:.25rem 0; }
+    .dash-stat span { display:block; font-size:var(--text-sm); }
+    .dash-stat small { display:block; margin-top:.25rem; font-size:var(--text-xs); color:var(--color-text-muted); }
+    .dash-filterbar { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:var(--space-3); margin:var(--space-4) 0; }
+    .dash-filterbar label { display:block; margin-bottom:.4rem; font-weight:600; }
+    .dash-result { margin:.5rem 0; color:var(--color-text-muted); }
+    .dash-list { list-style:none; padding:0; margin:0; }
+    .dash-list li { border-top:1px solid var(--color-border); padding:var(--space-3) 0; display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto; align-items:center; gap:var(--space-3); }
+    .dash-list li > * { min-width:0; overflow-wrap:anywhere; }
+    .dash-ticket { font-family:var(--font-mono); color:var(--color-link); font-size:var(--text-xs); }
+    .dash-project { display:block; font-weight:600; margin-top:.25rem; }
+    .dash-stage { font-size:var(--text-sm); font-weight:600; }
+    .dash-quantity { display:block; font-size:var(--text-xs); color:var(--color-text-muted); margin-top:.25rem; }
+    .dash-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.65rem; margin-top:.8rem; }
+    .dash-list .btn,.dash-actions .btn { min-height:44px; white-space:normal; }
+    .dash-list .btn:focus-visible,.dash-stat:focus-visible,.dash-actions .btn:focus-visible { outline:3px solid var(--color-accent); outline-offset:3px; }
+    #details-heading { scroll-margin-top:calc(var(--nav-height) + 1rem); }
+    @media(max-width:900px){ .dash-stats {grid-template-columns:repeat(3,minmax(0,1fr));} }
+    @media(max-width:600px){ .dash-stats {grid-template-columns:repeat(2,minmax(0,1fr));} .dash-stat {padding:.8rem;min-height:95px;} .dash-filterbar{grid-template-columns:minmax(0,1fr);} .dash-list li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;} .dash-list li > :first-child{grid-column:1/-1;} .dash-list li .btn{width:100%;} .order-dashboard .card{padding:var(--space-4);} }
+</style>
 </head>
 <body data-page="invoice" data-operator-email="<?= operatorEmail ?>">
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -97,12 +125,43 @@
       <div class="container">
         <div class="hero__content">
           <p class="hero__eyebrow">GCI Print Lab · Signed-in operator</p>
-          <h1 class="hero__title" id="page-title">3D Print <span class="highlight">Invoice Generator</span></h1>
-          <p class="hero__subtitle">Enter the print details, review the charges, and prepare an invoice with payment instructions.</p>
+          <h1 class="hero__title" id="page-title">Order &amp; <span class="highlight">Invoice Dashboard</span></h1>
+          <p class="hero__subtitle">Review orders, prepare invoices and see payment status from the school order sheet.</p>
         </div>
       </div>
     </section>
-    <section class="invoice-stage section--alt" aria-labelledby="details-heading">
+
+    <section class="order-dashboard section--alt" aria-labelledby="dashboard-heading">
+      <div class="container">
+        <div class="dash-header">
+          <div><p class="invoice-kicker">Helpdesk workspace</p><h2 class="invoice-section-heading" id="dashboard-heading">Orders at a glance</h2><p class="invoice-note">Live order status from the school register. Paid counts reflect the recorded status, not an automatic eFunds verification.</p></div>
+          <div class="dash-actions"><button type="button" class="btn btn--secondary" id="dashboardRefresh">Refresh orders</button><button type="button" class="btn btn--primary invoice-primary" id="dashboardManual">Manual invoice</button></div>
+        </div>
+        <div class="dash-stats" aria-label="Filter by order status">
+          <button class="dash-stat" type="button" data-filter="All unpaid" aria-pressed="true"><span>Open unpaid orders</span><strong id="dashUnpaid">…</strong><small>All active tickets</small></button>
+          <button class="dash-stat" type="button" data-filter="Order received" aria-pressed="false"><span>New orders</span><strong id="dashReceived">…</strong><small>Review order details</small></button>
+          <button class="dash-stat" type="button" data-filter="Needs follow-up" aria-pressed="false"><span>Needs follow-up</span><strong id="dashFollowUp">…</strong><small>Clarify or review</small></button>
+          <button class="dash-stat" type="button" data-filter="Ready to invoice" aria-pressed="false"><span>Ready to invoice</span><strong id="dashReady">…</strong><small>Prepare a draft</small></button>
+          <button class="dash-stat" type="button" data-filter="Invoice sent" aria-pressed="false"><span>Invoice sent</span><strong id="dashSent">…</strong><small>Awaiting payment</small></button>
+          <div class="dash-stat"><span>Marked paid</span><strong id="dashPaid">…</strong><small>Recorded in sheet</small></div>
+        </div>
+        <section class="card" aria-labelledby="open-orders-heading">
+          <h3 class="invoice-section-heading" id="open-orders-heading">Open orders</h3>
+          <div class="dash-filterbar">
+            <div><label for="dashboardSearch">Search ticket or project</label><input class="form-input" type="search" id="dashboardSearch" placeholder="Search orders" autocomplete="off"></div>
+            <div><label for="dashboardStage">Filter by status</label><select class="form-input" id="dashboardStage">
+              <option>All unpaid</option><option>Order received</option><option>Needs follow-up</option><option>Ready to invoice</option><option>Invoice draft prepared</option><option>Invoice sent</option>
+            </select></div>
+          </div>
+          <p class="dash-result" id="dashboardStatus" role="status" aria-live="polite">Loading orders…</p>
+          <ul class="dash-list" id="dashboardList" aria-label="Matching orders"></ul>
+          <div class="dash-footer"><span class="invoice-note" id="dashboardPage"></span><div class="dash-actions"><button type="button" class="btn btn--secondary" id="dashboardPrev" disabled>Previous</button><button type="button" class="btn btn--secondary" id="dashboardNext" disabled>Next</button></div></div>
+          <p class="invoice-note mt-4">The dashboard and invoice generator read orders only. Record corrections, sent invoices and verified payments in Order Management.</p>
+        </section>
+      </div>
+    </section>
+
+    <section class="invoice-stage" aria-labelledby="details-heading">
       <div class="container">
         <form id="invoiceForm" class="invoice-layout">
           <div class="card" id="formSection">
@@ -378,6 +437,61 @@
         updateEstimate();
 
         // The separate signed-in Apps Script server returns only the necessary unpaid-order fields.
+
+        let dashboardJobs=[],dashboardPage=0,dashboardReady=false,dashboardWarning='';
+        const pageSize=10;
+        const activeStages=['Order received','Needs follow-up','Ready to invoice','Invoice draft prepared','Invoice sent'];
+        function dashStage(job){
+            return activeStages.find(x=>x.toLowerCase()===String(job.status||'').toLowerCase())||'Needs follow-up';
+        }
+        function dashFilter(value){
+            byId('dashboardStage').value=value;dashboardPage=0;renderDashboard();
+        }
+        function updateDashboard(result){
+            dashboardJobs=result.jobs;dashboardReady=true;dashboardPage=0;
+            const totals=result.summary||{};
+            const fields={dashUnpaid:dashboardJobs.length,dashReceived:totals.received,dashFollowUp:totals.followUp,dashReady:totals.ready,dashSent:totals.sent,dashPaid:totals.paid};
+            Object.entries(fields).forEach(([id,count])=>{byId(id).textContent=Number.isInteger(count)?String(count):'—';});
+            dashboardWarning=result.ambiguousIds?(' '+result.ambiguousIds+' duplicate ticket ID'+(result.ambiguousIds===1?'':'s')+' excluded; review in Order Management.'):'';
+            byId('dashboardRefresh').disabled=false;renderDashboard();
+        }
+        function failDashboard(){
+            dashboardReady=false;dashboardJobs=[];byId('dashboardList').replaceChildren();
+            for(const id of ['dashUnpaid','dashReceived','dashFollowUp','dashReady','dashSent','dashPaid'])byId(id).textContent='—';
+            byId('dashboardStatus').textContent='Orders could not load. Refresh or contact the lab administrator. Manual invoices are still available.';
+            byId('dashboardPage').textContent='';byId('dashboardPrev').disabled=true;byId('dashboardNext').disabled=true;byId('dashboardRefresh').disabled=false;
+        }
+        function renderDashboard(){
+            const filter=byId('dashboardStage').value;
+            document.querySelectorAll('button.dash-stat').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
+            if(!dashboardReady)return;
+            const key=byId('dashboardSearch').value.trim().toLowerCase();
+            const matches=dashboardJobs.filter(job=>(filter==='All unpaid'||dashStage(job)===filter)&&(!key||String(job.id+' '+(job.project||'')).toLowerCase().includes(key)));
+            const maxPage=Math.max(0,Math.ceil(matches.length/pageSize)-1);dashboardPage=Math.min(dashboardPage,maxPage);
+            const list=byId('dashboardList');list.replaceChildren();
+            for(const job of matches.slice(dashboardPage*pageSize,(dashboardPage+1)*pageSize)){
+                const li=document.createElement('li'),info=document.createElement('div'),ticket=document.createElement('span'),project=document.createElement('span'),state=document.createElement('div'),label=document.createElement('span'),quantity=document.createElement('span'),button=document.createElement('button');
+                ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);
+                label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);
+                button.type='button';button.className='btn btn--secondary';button.textContent=dashStage(job)==='Invoice sent'?'Review invoice':'Prepare invoice';button.setAttribute('aria-label',button.textContent+' for '+job.id);button.addEventListener('click',()=>{
+                    if(!availableQueueJobs.has(job.id))return;
+                    byId('queueOrder').value=job.id;byId('loadQueueOrder').disabled=false;
+                    useQueueOrder();
+                });
+                li.append(info,state,button);list.append(li);
+            }
+            byId('dashboardStatus').textContent=(matches.length?matches.length+' matching order'+(matches.length===1?'':'s')+'.':'No orders match this filter.')+dashboardWarning;
+            byId('dashboardPage').textContent=matches.length?('Showing '+(dashboardPage*pageSize+1)+'–'+Math.min(matches.length,(dashboardPage+1)*pageSize)+' of '+matches.length):'';
+            byId('dashboardPrev').disabled=dashboardPage===0;byId('dashboardNext').disabled=dashboardPage>=maxPage;
+        }
+        document.querySelectorAll('button.dash-stat').forEach(b=>b.addEventListener('click',()=>dashFilter(b.dataset.filter)));
+        byId('dashboardSearch').addEventListener('input',()=>{dashboardPage=0;renderDashboard();});
+        byId('dashboardStage').addEventListener('change',()=>{dashboardPage=0;renderDashboard();});
+        byId('dashboardPrev').addEventListener('click',()=>{dashboardPage--;renderDashboard();});
+        byId('dashboardNext').addEventListener('click',()=>{dashboardPage++;renderDashboard();});
+        byId('dashboardRefresh').addEventListener('click',refreshInvoiceQueue);
+        byId('dashboardManual').addEventListener('click',()=>{byId('clientName').focus();});
+
         let availableQueueJobs = new Map();
         let queueRequestId = 0;
         function displayQueueOptions(jobs, message, placeholder) {
@@ -393,10 +507,11 @@
             const requestId=++queueRequestId;
             const picker=byId('queueOrder');
             picker.disabled=true;byId('loadQueueOrder').disabled=true;byId('refreshQueue').disabled=true;
+            dashboardReady=false;byId('dashboardRefresh').disabled=true;byId('dashboardStatus').textContent='Loading orders…';byId('dashboardList').replaceChildren();byId('dashboardPrev').disabled=true;byId('dashboardNext').disabled=true;
             byId('queueOrderStatus').textContent='Loading unpaid orders…'; availableQueueJobs=new Map();
             const failed=()=>{
                 if(requestId!==queueRequestId)return;
-                displayQueueOptions([],'Could not load orders. Refresh or contact the lab administrator. Manual entry is available.','Orders unavailable');
+                failDashboard();displayQueueOptions([],'Could not load orders. Refresh or contact the lab administrator. Manual entry is available.','Orders unavailable');
                 byId('refreshQueue').disabled=false;
             };
             if(typeof google==='undefined'||!google.script||!google.script.run){failed();return;}
@@ -406,7 +521,7 @@
                 const jobs=result.jobs;
                 const warning=result.ambiguousIds?' Duplicate ticket IDs require manual review and are excluded.':'';
                 displayQueueOptions(jobs,jobs.length?'Select an unpaid order to start an invoice.'+warning:'No unpaid, active orders were found.'+warning,jobs.length?'Select an order':'No unpaid orders');
-                byId('refreshQueue').disabled=false;
+                byId('refreshQueue').disabled=false;updateDashboard(result);
             }).withFailureHandler(failed).listUnpaidOrders();
         }
         function useQueueOrder() {
