@@ -3,7 +3,9 @@
  * Deploy separately from anonymous public submissions/queue.
  * No writing orders, sending email, or processing payments.
  * Script properties (set privately): APP_MODE=TEST|LIVE,
- * OPERATOR_ROLES_JSON={"approved-school-email":"staff"|"operator"},
+ * SCHOOL_DOMAIN=<the verified approved school account domain>,
+ * ACCESS_POLICY=DOMAIN|ALLOWLIST (explicit setting),
+ * OPERATOR_ROLES_JSON={"approved-school-email":"staff"|"operator"} (optional only for ALLOWLIST),
  * ORDER_SHEET_ID=<school-owned spreadsheet ID> (LIVE only).
  */
 function config_() {
@@ -13,14 +15,21 @@ function config_() {
   let roles;
   try { roles=JSON.parse(p.getProperty('OPERATOR_ROLES_JSON')||'{}'); } catch(e){throw new Error('App is not configured.');}
   if(!roles || typeof roles!=='object' || Array.isArray(roles))throw new Error('App is not configured.');
-  return {mode,roles,id:p.getProperty('ORDER_SHEET_ID')||''};
+  const domain=String(p.getProperty('SCHOOL_DOMAIN')||'').trim().toLowerCase();
+  const policy=p.getProperty('ACCESS_POLICY');
+  if(!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)||!['DOMAIN','ALLOWLIST'].includes(policy))throw new Error('App is not configured.');
+  return {mode,roles,domain,policy,id:p.getProperty('ORDER_SHEET_ID')||''};
 }
 function requireOperator_(c) {
   // Never use getEffectiveUser(): an owner-executed app would treat visitors as its owner.
   const email=String(Session.getActiveUser().getEmail()||'').trim().toLowerCase();
-  if(!email || !Object.prototype.hasOwnProperty.call(c.roles,email) || !['staff','operator'].includes(c.roles[email]))
+  const parts=email.split('@');
+  if(parts.length!==2||!parts[0]||parts[1]!==c.domain)
     throw new Error('Access denied. Sign in with an approved school account.');
-  return {email,role:c.roles[email]};
+  const role=Object.prototype.hasOwnProperty.call(c.roles,email)?c.roles[email]:null;
+  if(c.policy==='ALLOWLIST'&&!['staff','operator'].includes(role))
+    throw new Error('Access denied. Sign in with an approved school account.');
+  return {email,role:role==='staff'?'staff':'operator'};
 }
 function doGet() {
   try {
