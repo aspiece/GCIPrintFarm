@@ -7,7 +7,6 @@
   <title>Invoice Generator | GCI 3D Print Lab</title>
   <link rel="stylesheet" href="theme.css" />
   <script src="site.js" defer></script>
-  <script src="lab-settings.js"></script>
   <style>
     .invoice-hero { padding: var(--space-10) 0; }
     .invoice-hero .hero__subtitle { margin-bottom: 0; }
@@ -25,10 +24,6 @@
     .invoice-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
     .invoice-actions .btn { flex: 1; white-space: normal; min-width: 0; line-height: 1.35; }
         .invoice-actions .invoice-compose { flex-basis: 100%; }
-        .invoice-queue-row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
-        .invoice-queue-row select { flex: 1 1 210px; min-width: 0; max-width: 100%; }
-        .invoice-queue-row button { flex: 0 0 auto; }
-        @media(max-width: 540px){.invoice-queue-row button{flex:1 1 100%;}}
         .payment-qr { margin: var(--space-5) 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); text-align: center; }
         .payment-qr img { display: block; width: 212px; max-width: 100%; height: auto; margin: 0 auto var(--space-3); background: #fff; image-rendering: pixelated; }
         .payment-qr figcaption { font-weight: 700; margin-bottom: var(--space-2); }
@@ -107,19 +102,6 @@
             <p class="invoice-kicker">Step 1</p>
             <h2 id="details-heading" class="invoice-section-heading">Invoice details</h2>
             <p class="invoice-required">Fields marked * are required.</p>
-            <div class="form-section">
-              <h3 class="form-section-title">Choose a print queue job (optional)</h3>
-              <div class="form-group">
-                <label class="form-label" for="queueOrder">Open print jobs</label>
-                <div class="invoice-queue-row">
-                  <select class="form-input" id="queueOrder" disabled><option value="">Loading print queue…</option></select>
-                  <button type="button" class="btn btn--secondary" id="refreshQueue">Refresh jobs</button>
-                </div>
-                <button type="button" class="btn btn--primary invoice-primary mt-3" id="loadQueueOrder" disabled>Use selected job</button>
-                <p class="form-help" id="queueOrderStatus" role="status" aria-live="polite">Checking the public print queue. You can enter a ticket manually at any time.</p>
-                <p class="form-help">Only the public job ID and project description are filled in. Customer details, actual print measurements and payment status are not available from the public queue.</p>
-              </div>
-            </div>
             <div class="form-section">
               <h3 class="form-section-title">Client and ticket</h3>
               <div class="form-row">
@@ -204,7 +186,7 @@
       <div class="container">
         <p class="invoice-kicker">Step 3</p>
         <h2 class="section-title" id="review-heading" tabindex="-1">Review and share your invoice</h2>
-        <p class="section-subtitle mb-8">Check the details, open the invoice in your email app, or open the payment form directly.</p>
+        <p class="section-subtitle mb-8">Check the details, then open the invoice in your email app. The eFunds payment form remains available.</p>
         <div class="invoice-review-grid">
           <section class="card" aria-labelledby="email-heading">
             <h3 class="invoice-section-heading" id="email-heading">Invoice email</h3>
@@ -220,10 +202,9 @@
             </div>
             <div class="invoice-actions">
               <a class="btn btn--primary invoice-primary invoice-compose" id="emailCompose">Open email draft</a>
-              <button type="button" class="btn btn--secondary" onclick="copySubject()">Copy Subject</button>
-              <button type="button" class="btn btn--secondary" onclick="copyInvoice()">Copy Email</button>
+              
             </div>
-            <p class="invoice-note">Opens your configured email app with the recipient, CC, subject and invoice filled in. Review the sender and details, then send from your school account. If your device does not open the draft correctly, use the copy buttons.</p>
+            <p class="invoice-note">Open your configured email app with the recipient, all five required CC addresses, subject and invoice filled in. Confirm the sender and every CC address before sending from your school account.</p>
           </section>
           <section class="card payment-handoff" aria-labelledby="payment-heading">
             <h3 id="payment-heading" class="invoice-section-heading">Pay through eFunds</h3>
@@ -309,7 +290,7 @@
         const INVOICE_CC = ["aspiece@geneseeisd.org","bpuro@geneseeisd.org","kmitchell@geneseeisd.org","cjones@geneseeisd.org","dcascarelli@geneseeisd.org"];
         const byId = id => document.getElementById(id);
         let generated = false;
-        byId('ccSummary').textContent = 'CC: ' + INVOICE_CC.join(', ');
+        byId('ccSummary').textContent = 'Required CC: ' + INVOICE_CC.join(', ');
 
         // Match the school-owned test ledger: round each charge to cents, then tax the rounded material line.
         function invoicePricing(hours, grams, quantity, design, exempt) {
@@ -371,87 +352,9 @@
         });
         updateEstimate();
 
-        // Read only the existing public queue. Never use the operator Sheet or hidden/private fields.
-        const queueStatuses = ['Ready for Pickup','Complete','Printing','Waiting'];
-        let availableQueueJobs = new Map();
-        let queueRequestId = 0;
-        function publicQueueJobs(raw) {
-            if (!Array.isArray(raw)) throw Error('Unexpected queue response.');
-            const counts = new Map(), accepted = [];
-            for (const item of raw) {
-                if (!item || typeof item !== 'object') continue;
-                const id = typeof item.jobId === 'string' ? item.jobId.trim() : '';
-                if (!/^PF-\d{2}-\d{3,9}$/.test(id)) continue;
-                counts.set(id, (counts.get(id)||0)+1);
-                const status = typeof item.status === 'string' ? item.status.trim() : '';
-                const pickup = typeof item.pickupStatus === 'string' ? item.pickupStatus.trim().toLowerCase() : '';
-                if (!queueStatuses.includes(status) || pickup === 'yes') continue;
-                const project = typeof item.projectType === 'string' ? item.projectType.trim().slice(0,500) : '';
-                accepted.push({id, status, project});
-            }
-            return accepted.filter(job=>counts.get(job.id)===1)
-                .sort((a,b)=>queueStatuses.indexOf(a.status)-queueStatuses.indexOf(b.status)||a.id.localeCompare(b.id));
-        }
-        function displayQueueOptions(jobs, message, placeholder) {
-            const picker = byId('queueOrder');
-            availableQueueJobs = new Map(jobs.map(job=>[job.id,job]));
-            picker.replaceChildren(new Option(placeholder || 'Select a job', ''));
-            for (const job of jobs) picker.add(new Option(job.id+' · '+(job.project || 'Unnamed project')+' · '+job.status,job.id));
-            picker.disabled = jobs.length===0;
-            byId('loadQueueOrder').disabled = true;
-            byId('queueOrderStatus').textContent=message;
-        }
-        async function refreshInvoiceQueue() {
-            const requestId=++queueRequestId;
-            const endpoint=window.PRINT_CONFIG && window.PRINT_CONFIG.QUEUE_ENDPOINT;
-            const picker = byId('queueOrder');
-            picker.disabled=true;byId('loadQueueOrder').disabled=true;byId('refreshQueue').disabled=true;
-            byId('queueOrderStatus').textContent='Loading public print queue…';
-            availableQueueJobs=new Map();
-            let controller,timer;
-            try {
-                if (typeof endpoint!=='string'||!endpoint.startsWith('https://script.google.com/')) throw Error('Queue unavailable.');
-                controller=new AbortController();timer=setTimeout(()=>controller.abort(),12000);
-                const response=await fetch(endpoint+(endpoint.includes('?')?'&':'?')+'_t='+Date.now(),{
-                    method:'GET',mode:'cors',credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal
-                });
-                if (!response.ok) throw Error('Queue unavailable.');
-                const jobs=publicQueueJobs(await response.json());
-                if(requestId!==queueRequestId)return;
-                displayQueueOptions(jobs,jobs.length?'Choose a job, then use it to start a new invoice. Ready and complete jobs are shown first.':'No open jobs are currently listed. You can enter a ticket manually.',jobs.length?'Select a job':'No open jobs');
-            } catch (_) {
-                if(requestId!==queueRequestId)return;
-                displayQueueOptions([],'Could not load the queue. Refresh jobs to retry, or enter a ticket manually.','Queue unavailable');
-            } finally {
-                if(timer)clearTimeout(timer);
-                if(requestId===queueRequestId)byId('refreshQueue').disabled=false;
-            }
-        }
-        function useQueueOrder() {
-            const job=availableQueueJobs.get(byId('queueOrder').value);
-            if(!job)return;
-            const filled=['clientName','clientEmail','ticketNumber','printDescription','notes'].some(id=>byId(id).value.trim())||
-                Number(byId('printTime').value)!==0||Number(byId('filamentGrams').value)!==0||Number(byId('quantity').value)!==1||
-                byId('designFee').checked||byId('taxExempt').checked;
-            if(filled&&!confirm('Start a new invoice for '+job.id+'? This clears the current client, print details and invoice preview.')) return;
-            for(const id of ['clientName','clientEmail','notes','printTime','filamentGrams'])byId(id).value='';
-            byId('quantity').value='1';byId('designFee').checked=false;byId('taxExempt').checked=false;
-            byId('ticketNumber').value=job.id;byId('printDescription').value=job.project;
-            calculateTotal();
-            byId('queueOrderStatus').textContent='Loaded '+job.id+'. Enter the customer name, email and actual print details; confirm quantity.';
-            byId('clientName').focus();
-        }
-        byId('queueOrder').addEventListener('input',event=>event.stopPropagation());
-        byId('queueOrder').addEventListener('change',event=>{event.stopPropagation();byId('loadQueueOrder').disabled=!availableQueueJobs.has(byId('queueOrder').value);});
-        byId('refreshQueue').addEventListener('click',refreshInvoiceQueue);
-        byId('loadQueueOrder').addEventListener('click',useQueueOrder);
-        // Manual entry remains available even when the public endpoint is unavailable.
-        refreshInvoiceQueue();
-
         function resetForm() {
             if (confirm('Reset the form?')) {
                 byId('invoiceForm').reset();
-                byId('loadQueueOrder').disabled=true;
                 calculateTotal();
                 byId('clientName').focus();
             }
@@ -575,10 +478,9 @@
                 } catch (_) { ok = false; }
                 if (!visibleField) { field.remove(); if (oldFocus) oldFocus.focus(); }
             }
-            const message = ok ? label + ' copied. Paste it in eFunds or your email as needed.' :
+            const message = ok ? label + ' copied. Paste it in eFunds as needed.' :
                 'Copy unavailable. Select and copy the displayed ' + label.toLowerCase() + ' manually.';
             byId('payment-status').textContent = message;
-            if (label === 'Invoice email' || label === 'Subject') alert(message);
             return ok;
         }
 
@@ -586,8 +488,6 @@
             if (!['paymentAmount', 'paymentReference'].includes(id)) return false;
             return copyText(byId(id).value, label, byId(id));
         }
-        function copyInvoice() { return copyText(byId('invoiceBoxPlain').value, 'Invoice email'); }
-        function copySubject() { return copyText(byId('subjectBox').value, 'Subject', byId('subjectBox')); }
     </script>
 
 </body>
