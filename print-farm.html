@@ -7,6 +7,14 @@
   <title>Print Farm | GCI 3D Print Lab</title>
   <link rel="stylesheet" href="theme.css" />
   <script src="site.js" defer></script>
+<style>
+@media (max-width: 760px) {
+  main .grid-2 > *, main .grid-3 > *, main .card, main .section-header {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+  main code {white-space:normal;overflow-wrap:anywhere;}
+  main .btn {max-width:100%;white-space:normal;}
+  main .grid-2, main .grid-3 {grid-template-columns:minmax(0,1fr);}
+}
+</style>
 </head>
 <body>
 
