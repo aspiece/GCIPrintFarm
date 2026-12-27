@@ -110,7 +110,58 @@
     .edit-dialog-top .btn{min-height:44px;flex:0 0 auto;}
     .order-edit-dialog [hidden]{display:none!important;}
     .edit-dialog-feedback{font-size:var(--text-sm);margin:.6rem 0;min-height:1.3em;overflow-wrap:anywhere;}
-    @media(max-width:600px){.edit-fields{grid-template-columns:minmax(0,1fr);}.order-edit-dialog{padding:var(--space-4);}.dash-row-actions{flex-direction:column;}.dash-row-actions .btn{width:100%;}}
+    /* Responsive dashboard: keep desktop rows, use comfortable touch cards on phones. */
+    .dash-order-info,.dash-order-state,.dash-row-actions {min-width:0}
+    .dash-order-state {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;}
+    .dash-stage {display:inline-flex;align-items:center;max-width:100%;padding:.3rem .6rem;background:var(--color-surface-2);border:1px solid var(--color-border-strong);border-radius:var(--radius-md);overflow-wrap:anywhere;line-height:1.3}
+    .dash-order-state .dash-quantity {margin:0;}
+    .dash-balance-card {margin-bottom:var(--space-5)}
+    .dash-balance-card h3 {margin:0 0 .35rem}
+    .dash-balance-value {font-size:clamp(1.4rem,3.5vw,2rem);font-weight:700;margin:.25rem 0;color:var(--color-link);overflow-wrap:anywhere}
+    .dash-balance-card p:last-child {margin-bottom:0;}
+    .dash-list li .btn,.dash-actions .btn,.edit-dialog-actions .btn,.edit-dialog-top .btn {min-height:44px;line-height:1.25;}
+    @media(max-width:900px){
+      .dash-list li {grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);}
+      .dash-row-actions {grid-column:1/-1;justify-content:flex-start;}
+      .dash-row-actions .btn {flex:1 1 160px;}
+    }
+    @media(max-width:600px){
+      .invoice-hero {padding:var(--space-5) 0;}
+      .invoice-hero .hero__title {font-size:clamp(1.6rem,7vw,2.15rem);line-height:1.15;overflow-wrap:anywhere;}
+      .invoice-hero .hero__subtitle {font-size:1rem;line-height:1.45;}
+      .order-dashboard {padding:var(--space-5) 0 var(--space-8);}
+      .dash-header {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;}
+      .dash-header .dash-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+      .dash-header .dash-actions .btn {padding:.7rem .5rem;width:100%;}
+      .dash-stats {gap:.55rem;margin:.8rem 0;}
+      .dash-stat {min-height:88px;padding:.65rem;overflow-wrap:anywhere;}
+      .dash-stat strong {font-size:1.65rem;}
+      .dash-stat small {line-height:1.3;}
+      .order-dashboard .card {padding:var(--space-3);}
+      .dash-filterbar {gap:.7rem;margin:.75rem 0;}
+      .dash-filterbar .form-input,.edit-fields .form-input {font-size:16px;min-height:44px;max-width:100%;}
+      .dash-list {display:grid;gap:.7rem;}
+      .dash-list li {grid-template-columns:minmax(0,1fr);gap:.65rem;border:1px solid var(--color-border-strong);border-radius:var(--radius-md);padding:.8rem;background:var(--color-surface);}
+      .dash-project {font-size:1rem;line-height:1.4;}
+      .dash-order-info .dash-quantity {font-size:.83rem;line-height:1.4;}
+      .dash-order-state {padding-top:.1rem;}
+      .dash-order-state .dash-quantity {font-size:.83rem;}
+      .dash-row-actions {grid-column:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;}
+      .dash-row-actions .btn {width:100%;padding:.75rem .4rem;font-size:.93rem;}
+      .dash-footer {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;}
+      .dash-footer .dash-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+      .dash-footer .dash-actions .btn {width:100%;padding:.7rem .4rem;}
+      .edit-fields {grid-template-columns:minmax(0,1fr);}
+      .order-edit-dialog {width:calc(100% - 1rem);max-width:none;max-height:90vh;max-height:90dvh;padding:var(--space-3);overscroll-behavior:contain;}
+      .edit-dialog-actions {position:sticky;bottom:0;background:var(--color-surface);border-top:1px solid var(--color-border);padding:.6rem 0 calc(.25rem + env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:.5rem;}
+      .edit-dialog-actions .btn {width:100%;padding:.65rem .4rem;}
+      .edit-check {padding:.4rem 0;min-height:44px;}
+    }
+    @media(max-width:350px){
+      .dash-header .dash-actions,.dash-row-actions {grid-template-columns:minmax(0,1fr);}
+      .dash-list li {padding:.65rem;}
+      .dash-stat {min-height:82px;}
+    }
 </style>
 </head>
 <body data-page="invoice" data-operator-email="<?= operatorEmail ?>">
@@ -164,7 +215,7 @@
           <button class="dash-stat" type="button" data-filter="Invoice sent" aria-pressed="false"><span>Invoice sent</span><strong id="dashSent">…</strong><small>Awaiting payment</small></button>
           <div class="dash-stat"><span>Marked paid</span><strong id="dashPaid">…</strong><small>Recorded in sheet</small></div>
         </div>
-        <section class="card" aria-labelledby="balance-heading" style="margin-bottom:var(--space-5)"><h3 class="invoice-section-heading" id="balance-heading">Outstanding invoiced balance</h3><p style="font-size:clamp(1.4rem,3.5vw,2rem);font-weight:700;margin:.25rem 0;color:var(--color-link)" id="dashBalance" aria-live="polite">…</p><p class="invoice-note" id="dashBalanceNote">Loading recorded invoice amounts…</p><p class="invoice-note">Based on orders marked Invoice sent and the recorded invoice amount. Partial payments and eFunds payment status are not automatically tracked.</p></section>
+        <section class="card dash-balance-card" aria-labelledby="balance-heading"><h3 class="invoice-section-heading" id="balance-heading">Outstanding invoiced balance</h3><p class="dash-balance-value" id="dashBalance" aria-live="polite">…</p><p class="invoice-note" id="dashBalanceNote">Loading recorded invoice amounts…</p><p class="invoice-note">Based on orders marked Invoice sent and the recorded invoice amount. Partial payments and eFunds payment status are not automatically tracked.</p></section>
         <section class="card" aria-labelledby="open-orders-heading">
           <h3 class="invoice-section-heading" id="open-orders-heading">Open orders</h3>
           <div class="dash-filterbar">
@@ -533,7 +584,7 @@
             const list=byId('dashboardList');list.replaceChildren();
             for(const job of matches.slice(dashboardPage*pageSize,(dashboardPage+1)*pageSize)){
                 const li=document.createElement('li'),info=document.createElement('div'),ticket=document.createElement('span'),project=document.createElement('span'),state=document.createElement('div'),label=document.createElement('span'),quantity=document.createElement('span'),button=document.createElement('button');
-                ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);const date=document.createElement('span');date.className='dash-quantity';const timing=orderDateInfo(job.orderTimestamp);date.textContent=timing.label+(timing.age?' · '+timing.age:'');info.append(date);
+                info.className='dash-order-info';state.className='dash-order-state';ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);const date=document.createElement('span');date.className='dash-quantity';const timing=orderDateInfo(job.orderTimestamp);date.textContent=timing.label+(timing.age?' · '+timing.age:'');info.append(date);
                 label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);if(dashStage(job)==='Invoice sent'){const invoice=document.createElement('span');invoice.className='dash-quantity';invoice.textContent=Number.isSafeInteger(job.invoiceAmountCents)?'Invoiced '+balanceCurrency.format(job.invoiceAmountCents/100):'Invoice amount not recorded';state.append(invoice);}
                 button.type='button';button.className='btn btn--secondary';button.textContent=dashStage(job)==='Invoice sent'?'Review invoice':'Prepare invoice';button.setAttribute('aria-label',button.textContent+' for '+job.id);button.addEventListener('click',()=>{
                     if(!availableQueueJobs.has(job.id))return;
