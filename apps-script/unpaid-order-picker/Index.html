@@ -502,6 +502,15 @@
             byId('dashboardStatus').textContent='Orders could not load. Refresh or contact the lab administrator. Manual invoices are still available.';
             byId('dashboardPage').textContent='';byId('dashboardPrev').disabled=true;byId('dashboardNext').disabled=true;byId('dashboardRefresh').disabled=false;
         }
+        function orderDateInfo(raw,now=Date.now()){
+            raw=String(raw||'').trim();
+            if(!raw)return {label:'Order date not recorded',age:''};
+            // ISO timestamps from the intake are absolute. Preserve legacy sheet text rather than guessing its time zone.
+            if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw))return {label:'Ordered '+raw+' (sheet time)',age:''};
+            const ms=Date.parse(raw);if(!Number.isFinite(ms))return {label:'Order date not recorded',age:''};
+            const label='Ordered '+new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(ms));
+            const days=Math.floor((now-ms)/86400000);return {label,age:days<0?'':days===0?'Less than 1 day old':days===1?'1 day old':days+' days old'};
+        }
         function renderDashboard(){
             const filter=byId('dashboardStage').value;
             document.querySelectorAll('button.dash-stat').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
@@ -512,7 +521,7 @@
             const list=byId('dashboardList');list.replaceChildren();
             for(const job of matches.slice(dashboardPage*pageSize,(dashboardPage+1)*pageSize)){
                 const li=document.createElement('li'),info=document.createElement('div'),ticket=document.createElement('span'),project=document.createElement('span'),state=document.createElement('div'),label=document.createElement('span'),quantity=document.createElement('span'),button=document.createElement('button');
-                ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);
+                ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);const date=document.createElement('span');date.className='dash-quantity';const timing=orderDateInfo(job.orderTimestamp);date.textContent=timing.label+(timing.age?' · '+timing.age:'');info.append(date);
                 label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);
                 button.type='button';button.className='btn btn--secondary';button.textContent=dashStage(job)==='Invoice sent'?'Review invoice':'Prepare invoice';button.setAttribute('aria-label',button.textContent+' for '+job.id);button.addEventListener('click',()=>{
                     if(!availableQueueJobs.has(job.id))return;

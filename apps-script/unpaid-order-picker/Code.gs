@@ -58,11 +58,16 @@ function normalizeOrder_(pair,project,quantityRow) {
   const parsed=Number((quantityRow||[])[0]);const quantity=Number.isInteger(parsed)&&parsed>=1&&parsed<=1000?parsed:null;
   return {id,status:status.slice(0,120)||'Needs follow-up',project:label,quantity,paid:['paid','cancelled'].includes(status.toLowerCase())};
 }
-function unpaidFromRows_(pairs,projects,quantities=[]) {
+function orderTimestamp_(row){
+  const raw=String((row||[])[0]??'').trim();
+  if(!raw||raw.length>100||/[\x00-\x1f\x7f]/.test(raw))return '';
+  return raw;
+}
+function unpaidFromRows_(pairs,projects,quantities=[],timestamps=[]) {
   if(pairs.length!==projects.length)throw new Error('Order sheet changed during the read. Try again.');
   const counts=new Map(), rows=[];
-  pairs.forEach((pair,i)=>{const n=normalizeOrder_(pair,projects[i],quantities[i]);if(!n)return;counts.set(n.id,(counts.get(n.id)||0)+1);rows.push(n);});
-  const jobs=rows.filter(x=>!x.paid&&counts.get(x.id)===1).map(({id,status,project,quantity})=>({id,status,project,quantity}));
+  pairs.forEach((pair,i)=>{const n=normalizeOrder_(pair,projects[i],quantities[i]);if(!n)return;counts.set(n.id,(counts.get(n.id)||0)+1);rows.push({...n,orderTimestamp:orderTimestamp_(timestamps[i])});});
+  const jobs=rows.filter(x=>!x.paid&&counts.get(x.id)===1).map(({id,status,project,quantity,orderTimestamp})=>({id,status,project,quantity,orderTimestamp}));
   jobs.sort((a,b)=>b.id.localeCompare(a.id,undefined,{numeric:true}));
   // Only aggregate counts for paid/cancelled orders. Their IDs and descriptions are never returned.
   const summary={unpaid:jobs.length,received:0,followUp:0,ready:0,drafted:0,sent:0,paid:0,cancelled:0};
@@ -74,20 +79,20 @@ function listUnpaidOrders() {
   const c=config_();requireOperator_(c);
   if(c.mode==='TEST')return unpaidFromRows_(
       [['PF-99-001','Paid'],['PF-99-002','Submitted'],['PF-99-003','Complete'],['PF-99-004',''],['PF-99-005','Waiting'],['PF-99-005','Paid'],['PF-99-006','Cancelled']],
-      [['Demo','Paid sample'],['Demo','Cable organizer'],['Demo','Completed print, not paid'],['Demo','Unknown status'],['Demo','Duplicate A'],['Demo','Duplicate B'],['Demo','Cancelled order']], [[1],[2],[3],[],[],[],[1]]);
+      [['Demo','Paid sample'],['Demo','Cable organizer'],['Demo','Completed print, not paid'],['Demo','Unknown status'],['Demo','Duplicate A'],['Demo','Duplicate B'],['Demo','Cancelled order']], [[1],[2],[3],[],[],[],[1]], [['2026-12-20T14:30:00Z'],['2026-12-24T15:30:00Z'],['2026-12-25T16:30:00Z'],[],[],[],[]]);
   if(!c.id)throw new Error('Order source is not configured.');
-  // One read-only Sheets API call, restricted to the five fields required for the invoice selector.
-  const ranges=['Submissions!B1:C','Submissions!I1:J','Submissions!U1:U'];
+  // Read only non-contact order fields for the school dashboard.
+  const ranges=['Submissions!B1:C','Submissions!I1:J','Submissions!U1:U','Submissions!A1:A'];
   const result=Sheets.Spreadsheets.Values.batchGet(c.id,{ranges,majorDimension:'ROWS',valueRenderOption:'FORMATTED_VALUE'});
   const values=result.valueRanges||[];
-  if(values.length!==3)throw new Error('Order source unavailable.');
-  const left=values[0].values||[], right=values[1].values||[], quantities=values[2].values||[];
-  if(left[0]?.[0]!=='Job ID'||left[0]?.[1]!=='Status'||right[0]?.[0]!=='Project Type'||right[0]?.[1]!=='Project Name'||quantities[0]?.[0]!=='Quantity')
+  if(values.length!==4)throw new Error('Order source unavailable.');
+  const left=values[0].values||[], right=values[1].values||[], quantities=values[2].values||[], timestamps=values[3].values||[];
+  if(left[0]?.[0]!=='Job ID'||left[0]?.[1]!=='Status'||right[0]?.[0]!=='Project Type'||right[0]?.[1]!=='Project Name'||quantities[0]?.[0]!=='Quantity'||timestamps[0]?.[0]!=='Timestamp')
     throw new Error('Unexpected order sheet headers. Ask the administrator to review.');
   const pairs=left.slice(1);
   if(pairs.length>10000)throw new Error('Order source exceeds the configured scan limit.');
   const projects=pairs.map((_,i)=>right[i+1]||[]);
-  return unpaidFromRows_(pairs,projects,pairs.map((_,i)=>quantities[i+1]||[]));
+  return unpaidFromRows_(pairs,projects,pairs.map((_,i)=>quantities[i+1]||[]),pairs.map((_,i)=>timestamps[i+1]||[]));
 }
 
 /** Retrieve a selected order's customer details only for explicit approved school operators.
