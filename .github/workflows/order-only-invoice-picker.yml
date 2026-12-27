@@ -1,7 +1,7 @@
 name: Order-only invoice picker checks
 on:
   push:
-    branches: [order-only-invoice-picker, order-dashboard-edit, order-dashboard-dates, order-dashboard-balances, invoice-send-confirmation]
+    branches: [order-only-invoice-picker, order-dashboard-edit, order-dashboard-dates, order-dashboard-balances, invoice-send-confirmation, invoice-payment-followups]
 jobs:
   verify:
     runs-on: ubuntu-latest

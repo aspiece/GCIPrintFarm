@@ -219,13 +219,13 @@
           <button class="dash-stat" type="button" data-filter="Invoice sent" aria-pressed="false"><span>Invoice sent</span><strong id="dashSent">…</strong><small>Awaiting payment</small></button>
           <div class="dash-stat"><span>Marked paid</span><strong id="dashPaid">…</strong><small>Recorded in sheet</small></div>
         </div>
-        <section class="card dash-balance-card" aria-labelledby="balance-heading"><h3 class="invoice-section-heading" id="balance-heading">Outstanding invoiced balance</h3><p class="dash-balance-value" id="dashBalance" aria-live="polite">…</p><p class="invoice-note" id="dashBalanceNote">Loading recorded invoice amounts…</p><p class="invoice-note">Based on orders marked Invoice sent and the recorded invoice amount. Partial payments and eFunds payment status are not automatically tracked.</p></section>
+        <section class="card dash-balance-card" aria-labelledby="balance-heading"><h3 class="invoice-section-heading" id="balance-heading">Outstanding invoiced balance</h3><p class="dash-balance-value" id="dashBalance" aria-live="polite">…</p><p class="invoice-note" id="dashBalanceNote">Loading recorded invoice amounts…</p><div class="dash-actions" style="margin:.75rem 0"><button type="button" id="showFollowups" class="btn btn--secondary" disabled>Payment follow-ups (7+ days)</button></div><p class="invoice-note" id="dashFollowupNote" aria-live="polite"></p><p class="invoice-note">Based on orders marked Invoice sent and the recorded invoice amount. Partial payments and eFunds payment status are not automatically tracked.</p></section>
         <section class="card" aria-labelledby="open-orders-heading">
           <h3 class="invoice-section-heading" id="open-orders-heading">Open orders</h3>
           <div class="dash-filterbar">
             <div><label for="dashboardSearch">Search ticket or project</label><input class="form-input" type="search" id="dashboardSearch" placeholder="Search orders" autocomplete="off"></div>
             <div><label for="dashboardStage">Filter by status</label><select class="form-input" id="dashboardStage">
-              <option>All unpaid</option><option>Order received</option><option>Needs follow-up</option><option>Ready to invoice</option><option>Invoice draft prepared</option><option>Invoice sent</option>
+              <option>All unpaid</option><option>Order received</option><option>Needs follow-up</option><option>Ready to invoice</option><option>Invoice draft prepared</option><option>Invoice sent</option><option>Payment follow-up</option>
             </select></div>
           </div>
           <p class="invoice-note" id="dashboardEditStatus" aria-live="polite"></p>
@@ -392,6 +392,7 @@
       </div>
     </section>
   
+    <dialog class="order-edit-dialog" id="reminderDialog" aria-labelledby="reminderTitle"><div class="edit-dialog-top"><h2 id="reminderTitle">Review payment reminder</h2><button type="button" class="btn btn--secondary" id="reminderClose">Close</button></div><p id="reminderFeedback" class="invoice-status" role="status" aria-live="polite">Loading…</p><div id="reminderContent" hidden><p id="reminderRecipient" class="invoice-note"></p><p id="reminderCC" class="invoice-note" style="overflow-wrap:anywhere"></p><p class="invoice-note" id="reminderSubject"></p><pre id="invoiceReminderBody" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;padding:.75rem;border:1px solid var(--color-border-strong);border-radius:var(--radius-md)" tabindex="0" aria-label="Payment reminder text"></pre><div class="invoice-actions"><a class="btn btn--primary invoice-primary" id="reminderMailto" <? if(pilotMode) { ?>hidden<? } ?>>Open reminder draft</a></div><p class="invoice-note">Nothing is sent automatically. Check your school sender account and every required CC before sending.</p></div></dialog>
     <dialog class="order-edit-dialog" id="orderEditDialog" aria-labelledby="orderEditTitle">
       <div class="edit-dialog-top"><div><p class="invoice-kicker">Update school order</p><h2 id="orderEditTitle">Edit order</h2></div><button type="button" class="btn btn--secondary" id="orderEditClose" aria-label="Close edit order">Close</button></div>
       <p id="editDialogFeedback" class="edit-dialog-feedback" role="status" aria-live="polite">Loading order…</p>
@@ -560,9 +561,11 @@
             const b=result.invoiceBalances;
             if(!b||!b.available||!Number.isSafeInteger(b.knownCents)||!Number.isInteger(b.knownCount)||!Number.isInteger(b.unknownCount)){
                 byId('dashBalance').textContent='Unavailable';
-                byId('dashBalanceNote').textContent='Recorded invoice amounts could not be verified. No estimate is shown.';return;
+                byId('dashBalanceNote').textContent='Recorded invoice amounts could not be verified. No estimate is shown.';byId('showFollowups').disabled=true;byId('dashFollowupNote').textContent='Payment follow-ups unavailable.';return;
             }
             const incomplete=b.unknownCount>0;
+            const overdue=Number.isInteger(b.overdueCount)?b.overdueCount:0,unknown=Number.isInteger(b.dateUnknownCount)?b.dateUnknownCount:0;
+            byId('showFollowups').textContent='Payment follow-ups (7+ days): '+overdue;byId('showFollowups').disabled=overdue===0;byId('dashFollowupNote').textContent=unknown?unknown+' sent invoice'+(unknown===1?' has':'s have')+' no verified confirmation date and cannot be flagged.':'Follow-ups start seven days after the invoice was confirmed sent.';
             byId('dashBalance').textContent=(incomplete?'Known subtotal: ':'')+balanceCurrency.format(b.knownCents/100);
             byId('dashBalanceNote').textContent=b.knownCount+' invoiced order'+(b.knownCount===1?'':'s')+' with recorded amounts.'+(incomplete?' '+b.unknownCount+' sent invoice'+(b.unknownCount===1?' has':'s have')+' no verified recorded amount and '+(b.unknownCount===1?'is':'are')+' excluded.':'');
         }
@@ -594,20 +597,20 @@
             document.querySelectorAll('button.dash-stat').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
             if(!dashboardReady)return;
             const key=byId('dashboardSearch').value.trim().toLowerCase();
-            const matches=dashboardJobs.filter(job=>(filter==='All unpaid'||dashStage(job)===filter)&&(!key||String(job.id+' '+(job.project||'')).toLowerCase().includes(key)));
+            const matches=dashboardJobs.filter(job=>(filter==='All unpaid'||(filter==='Payment follow-up'?job.paymentFollowup===true:dashStage(job)===filter))&&(!key||String(job.id+' '+(job.project||'')).toLowerCase().includes(key)));
             const maxPage=Math.max(0,Math.ceil(matches.length/pageSize)-1);dashboardPage=Math.min(dashboardPage,maxPage);
             const list=byId('dashboardList');list.replaceChildren();
             for(const job of matches.slice(dashboardPage*pageSize,(dashboardPage+1)*pageSize)){
                 const li=document.createElement('li'),info=document.createElement('div'),ticket=document.createElement('span'),project=document.createElement('span'),state=document.createElement('div'),label=document.createElement('span'),quantity=document.createElement('span'),button=document.createElement('button');
                 info.className='dash-order-info';state.className='dash-order-state';ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);const date=document.createElement('span');date.className='dash-quantity';const timing=orderDateInfo(job.orderTimestamp);date.textContent=timing.label+(timing.age?' · '+timing.age:'');info.append(date);
-                label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);if(dashStage(job)==='Invoice sent'){const invoice=document.createElement('span');invoice.className='dash-quantity';invoice.textContent=Number.isSafeInteger(job.invoiceAmountCents)?'Invoiced '+balanceCurrency.format(job.invoiceAmountCents/100):'Invoice amount not recorded';state.append(invoice);}
+                label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);if(dashStage(job)==='Invoice sent'){const invoice=document.createElement('span');invoice.className='dash-quantity';invoice.textContent=Number.isSafeInteger(job.invoiceAmountCents)?'Invoiced '+balanceCurrency.format(job.invoiceAmountCents/100):'Invoice amount not recorded';state.append(invoice);if(Number.isInteger(job.invoiceAgeDays)){const age=document.createElement('span');age.className='dash-quantity';age.textContent='Confirmed sent '+job.invoiceAgeDays+' day'+(job.invoiceAgeDays===1?'':'s')+' ago'+(job.paymentFollowup?' · Follow-up due':'');state.append(age);}}
                 button.type='button';button.className='btn btn--secondary';button.textContent=dashStage(job)==='Invoice sent'?'Review invoice':'Prepare invoice';button.setAttribute('aria-label',button.textContent+' for '+job.id);button.addEventListener('click',()=>{
                     if(!availableQueueJobs.has(job.id))return;
                     byId('queueOrder').value=job.id;byId('loadQueueOrder').disabled=false;
                     useQueueOrder();
                 });
                 const controls=document.createElement('div');controls.className='dash-row-actions';controls.append(button);
-                const edit=document.createElement('button');edit.type='button';edit.className='btn btn--secondary';edit.textContent='Edit order';edit.setAttribute('aria-label','Edit order '+job.id);edit.addEventListener('click',()=>openOrderEdit(job.id));controls.append(edit);li.append(info,state,controls);list.append(li);
+                const edit=document.createElement('button');edit.type='button';edit.className='btn btn--secondary';edit.textContent='Edit order';edit.setAttribute('aria-label','Edit order '+job.id);edit.addEventListener('click',()=>openOrderEdit(job.id));controls.append(edit);if(job.paymentFollowup===true){const remind=document.createElement('button');remind.type='button';remind.className='btn btn--secondary';remind.textContent='Prepare reminder';remind.setAttribute('aria-label','Prepare reminder for '+job.id);remind.addEventListener('click',()=>openReminder(job.id));controls.append(remind);}li.append(info,state,controls);list.append(li);
             }
             byId('dashboardStatus').textContent=(matches.length?matches.length+' matching order'+(matches.length===1?'':'s')+'.':'No orders match this filter.')+dashboardWarning;
             byId('dashboardPage').textContent=matches.length?('Showing '+(dashboardPage*pageSize+1)+'–'+Math.min(matches.length,(dashboardPage+1)*pageSize)+' of '+matches.length):'';
@@ -620,6 +623,22 @@
         byId('dashboardNext').addEventListener('click',()=>{dashboardPage++;renderDashboard();});
         byId('dashboardRefresh').addEventListener('click',refreshInvoiceQueue);
         byId('dashboardManual').addEventListener('click',()=>{byId('clientName').focus();});
+        byId('showFollowups').addEventListener('click',()=>dashFilter('Payment follow-up'));
+        let reminderToken=0;
+        function closeReminder(){reminderToken++;byId('reminderDialog').close();byId('reminderContent').hidden=true;byId('reminderMailto').removeAttribute('href');}
+        byId('reminderClose').addEventListener('click',closeReminder);byId('reminderDialog').addEventListener('cancel',e=>{e.preventDefault();closeReminder();});
+        function openReminder(ticket){
+            const token=++reminderToken;byId('reminderContent').hidden=true;byId('reminderMailto').removeAttribute('href');byId('reminderFeedback').textContent='Checking the invoice and recipient…';byId('reminderDialog').showModal();
+            if(typeof google==='undefined'||!google.script?.run){byId('reminderFeedback').textContent='Reminder unavailable.';return;}
+            google.script.run.withSuccessHandler(r=>{
+                if(token!==reminderToken||!byId('reminderDialog').open)return;
+                if(!r||r.ticket!==ticket||!r.email||!Number.isSafeInteger(r.amountCents)){byId('reminderFeedback').textContent='Invoice details could not be verified.';return;}
+                const amount=balanceCurrency.format(r.amountCents/100),name=r.name||'there',subject='Payment reminder: GCI 3D Print Invoice #'+ticket;
+                const body=['Hello '+name+',','','This is a friendly reminder from the GCI Student Helpdesk. Our records show invoice #'+ticket+' is still marked unpaid. The recorded invoice amount is '+amount+'.','','If you have already paid, please disregard this reminder and let us know so we can reconcile the payment. Otherwise, you can pay using the GCI Computer Helpdesk eFunds page:',PAYMENT_URL,'Amount: '+amount,'Name & Ticket #: '+(r.name||'')+' | '+ticket,'','Thank you,','GCI Student Helpdesk'].join('\\n');
+                byId('reminderRecipient').textContent='To: '+r.email;byId('reminderCC').textContent='Required CC: '+INVOICE_CC.join(', ');byId('reminderSubject').textContent='Subject: '+subject;byId('invoiceReminderBody').textContent=body;byId('reminderContent').hidden=false;byId('reminderFeedback').textContent='Review the draft. The recorded amount is not an automatic eFunds balance.';
+                if(!OPERATOR_TEST)byId('reminderMailto').href=invoiceMailto(r.email,subject,body);
+            }).withFailureHandler(e=>{if(token===reminderToken)byId('reminderFeedback').textContent=e?.message||'Could not verify invoice details. Refresh orders.';}).getInvoiceReminder(ticket);
+        }
 
 
         let editingOrder=null,editRequestToken=0,editSaving=false;

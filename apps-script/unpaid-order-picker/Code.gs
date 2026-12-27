@@ -83,23 +83,29 @@ function invoiceCents_(value){
   const number=Number(raw),cents=Math.round(number*100);
   return number>0&&number<=100000&&Number.isSafeInteger(cents)?cents:null;
 }
+const PAYMENT_FOLLOWUP_DAYS=7;
+function confirmedInvoiceAge_(stamp,now=Date.now()){
+  if(typeof stamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(stamp))return null;
+  const ms=Date.parse(stamp);if(!Number.isFinite(ms)||ms>now)return null;
+  return Math.floor((now-ms)/86400000);
+}
 function attachInvoiceBalances_(c,result){
   const sent=result.jobs.filter(x=>x.status.toLowerCase()==='invoice sent');
-  const summary={knownCents:0,knownCount:0,unknownCount:sent.length,available:true};
+  const summary={knownCents:0,knownCount:0,unknownCount:sent.length,available:true,overdueCount:0,dateUnknownCount:sent.length};
   result.invoiceBalances=summary;
   if(!sent.length)return result;
-  sent.forEach(x=>x.invoiceAmountCents=null);
+  sent.forEach(x=>{x.invoiceAmountCents=null;x.invoiceRecordedAt=null;x.invoiceAgeDays=null;x.paymentFollowup=false;});
   if(c.mode==='TEST')return result;
   try{
     if(!c.auditId||c.auditId===c.id)throw Error('Audit unavailable.');
-    const ranges=['Events!B1:D','Events!F1:G','Events!I1:I','Events!K1:K'];
+    const ranges=['Events!A1:D','Events!F1:G','Events!I1:I','Events!K1:K'];
     const response=Sheets.Spreadsheets.Values.batchGet(c.auditId,{ranges,majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE'});
     const cells=response.valueRanges||[],v=i=>cells[i]?.values||[];
-    if(cells.length!==4||v(0)[0]?.join('|')!=='Event ID|Event|Ticket'||v(1)[0]?.join('|')!=='Previous status|New status'||v(2)[0]?.[0]!=='Invoice/verified amount USD'||v(3)[0]?.[0]!=='Outcome')throw Error('Audit header mismatch.');
+    if(cells.length!==4||v(0)[0]?.join('|')!=='Timestamp UTC|Event ID|Event|Ticket'||v(1)[0]?.join('|')!=='Previous status|New status'||v(2)[0]?.[0]!=='Invoice/verified amount USD'||v(3)[0]?.[0]!=='Outcome')throw Error('Audit header mismatch.');
     if(v(0).length>50001)throw Error('Audit exceeds review limit.');
     const wanted=new Set(sent.map(x=>x.id)), pending=new Map(),latest=new Map();
     for(let i=1;i<v(0).length;i++){
-      const [eventId,event,ticket]=v(0)[i]||[], [previous,next]=v(1)[i]||[];
+      const [stamp,eventId,event,ticket]=v(0)[i]||[], [previous,next]=v(1)[i]||[];
       if(!wanted.has(ticket)||next!=='Invoice sent'||previous===next)continue;
       const cents=invoiceCents_(v(2)[i]?.[0]),outcome=v(3)[i]?.[0];
       if(event==='Edit requested'){
@@ -107,12 +113,12 @@ function attachInvoiceBalances_(c,result){
         pending.set(ticket,{eventId,cents});
       } else if(event==='Edit applied'){
         const request=pending.get(ticket);
-        if(request&&request.eventId===eventId&&request.cents===cents&&cents!==null&&outcome==='Saved')latest.set(ticket,cents);
+        if(request&&request.eventId===eventId&&request.cents===cents&&cents!==null&&outcome==='Saved')latest.set(ticket,{cents,stamp});
         else latest.delete(ticket);
         pending.delete(ticket);
       } else if(event==='Edit failed'){latest.delete(ticket);pending.delete(ticket);}
     }
-    sent.forEach(job=>{const cents=latest.get(job.id);if(Number.isSafeInteger(cents)){job.invoiceAmountCents=cents;summary.knownCents+=cents;summary.knownCount++;summary.unknownCount--;}});
+    sent.forEach(job=>{const entry=latest.get(job.id);if(entry&&Number.isSafeInteger(entry.cents)){job.invoiceAmountCents=entry.cents;summary.knownCents+=entry.cents;summary.knownCount++;summary.unknownCount--;const age=confirmedInvoiceAge_(entry.stamp);if(age!==null){job.invoiceRecordedAt=entry.stamp;job.invoiceAgeDays=age;summary.dateUnknownCount--;job.paymentFollowup=age>=PAYMENT_FOLLOWUP_DAYS;if(job.paymentFollowup)summary.overdueCount++;}}});
   } catch(e){summary.available=false;}
   return result;
 }
@@ -189,6 +195,23 @@ function authorizeEdit_(c){
  const actor=requireOperator_(c);
  if(c.editPolicy!=='DOMAIN')throw Error('Dashboard editing is not enabled.');
  return {email:actor.email,canPay:c.verifiers.includes(actor.email)};
+}
+// Selected-ticket reminder lookup uses a fresh order and audited confirmed-send amount.
+function reminderData_(record,job){
+ if(record.status!=='Invoice sent'||!job?.paymentFollowup||!Number.isSafeInteger(job.invoiceAmountCents))throw Error('This order does not have a recorded invoice eligible for the 7-day payment follow-up.');
+ const email=record.emailConflict?'':String(record.email||record.legacyEmail||'').trim();
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||/[,;\r\n]/.test(email))throw Error('Customer email is missing or conflicting. Review the order before preparing a reminder.');
+ const name=(String(record.firstName||'').trim()+' '+String(record.lastName||'').trim()).trim().replace(/[\r\n\t]+/g,' ').slice(0,200);
+ return {ticket:record.id,name,email,amountCents:job.invoiceAmountCents,confirmedAt:job.invoiceRecordedAt,days:job.invoiceAgeDays};
+}
+function getInvoiceReminder(ticket){
+ const c=config_(),actor=requireOperator_(c);
+ if(c.customerPolicy!=='DOMAIN'&&!c.customerOperators.includes(actor.email))throw Error('Customer contact access is unavailable.');
+ const id=checkedTicket_(ticket),record=editRead_(c,id);
+ if(record.status!=='Invoice sent')throw Error('This order is not marked Invoice sent.');
+ const result=attachInvoiceBalances_(c,{jobs:[{id,status:record.status}]});
+ if(!result.invoiceBalances.available)throw Error('Recorded invoice details are unavailable.');
+ return reminderData_(record,result.jobs[0]);
 }
 function checkedTicket_(value){
  const id=String(value||'').trim().toUpperCase();if(!/^PF-\d{2}-\d{3,9}$/.test(id))throw Error('Select a valid ticket.');return id;
