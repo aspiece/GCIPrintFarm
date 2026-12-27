@@ -1,7 +1,7 @@
 name: Order-only invoice picker checks
 on:
   push:
-    branches: [order-only-invoice-picker, order-dashboard-edit, order-dashboard-dates]
+    branches: [order-only-invoice-picker, order-dashboard-edit, order-dashboard-dates, order-dashboard-balances]
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -13,6 +13,7 @@ jobs:
       - run: node tests/unpaid-orders.test.cjs
       - run: node tests/customer-autofill.test.cjs
       - run: node tests/order-edit.test.cjs
+      - run: node tests/invoice-balances.test.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/unpaid-order-picker.browser.cjs

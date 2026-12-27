@@ -164,6 +164,7 @@
           <button class="dash-stat" type="button" data-filter="Invoice sent" aria-pressed="false"><span>Invoice sent</span><strong id="dashSent">…</strong><small>Awaiting payment</small></button>
           <div class="dash-stat"><span>Marked paid</span><strong id="dashPaid">…</strong><small>Recorded in sheet</small></div>
         </div>
+        <section class="card" aria-labelledby="balance-heading" style="margin-bottom:var(--space-5)"><h3 class="invoice-section-heading" id="balance-heading">Outstanding invoiced balance</h3><p style="font-size:clamp(1.4rem,3.5vw,2rem);font-weight:700;margin:.25rem 0;color:var(--color-link)" id="dashBalance" aria-live="polite">…</p><p class="invoice-note" id="dashBalanceNote">Loading recorded invoice amounts…</p><p class="invoice-note">Based on orders marked Invoice sent and the recorded invoice amount. Partial payments and eFunds payment status are not automatically tracked.</p></section>
         <section class="card" aria-labelledby="open-orders-heading">
           <h3 class="invoice-section-heading" id="open-orders-heading">Open orders</h3>
           <div class="dash-filterbar">
@@ -488,8 +489,19 @@
         function dashFilter(value){
             byId('dashboardStage').value=value;dashboardPage=0;renderDashboard();
         }
+        const balanceCurrency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+        function displayBalance(result){
+            const b=result.invoiceBalances;
+            if(!b||!b.available||!Number.isSafeInteger(b.knownCents)||!Number.isInteger(b.knownCount)||!Number.isInteger(b.unknownCount)){
+                byId('dashBalance').textContent='Unavailable';
+                byId('dashBalanceNote').textContent='Recorded invoice amounts could not be verified. No estimate is shown.';return;
+            }
+            const incomplete=b.unknownCount>0;
+            byId('dashBalance').textContent=(incomplete?'Known subtotal: ':'')+balanceCurrency.format(b.knownCents/100);
+            byId('dashBalanceNote').textContent=b.knownCount+' invoiced order'+(b.knownCount===1?'':'s')+' with recorded amounts.'+(incomplete?' '+b.unknownCount+' sent invoice'+(b.unknownCount===1?' has':'s have')+' no verified recorded amount and '+(b.unknownCount===1?'is':'are')+' excluded.':'');
+        }
         function updateDashboard(result){
-            dashboardJobs=result.jobs;dashboardReady=true;dashboardPage=0;
+            dashboardJobs=result.jobs;dashboardReady=true;dashboardPage=0;displayBalance(result);
             const totals=result.summary||{};
             const fields={dashUnpaid:dashboardJobs.length,dashReceived:totals.received,dashFollowUp:totals.followUp,dashReady:totals.ready,dashSent:totals.sent,dashPaid:totals.paid};
             Object.entries(fields).forEach(([id,count])=>{byId(id).textContent=Number.isInteger(count)?String(count):'—';});
@@ -497,7 +509,7 @@
             byId('dashboardRefresh').disabled=false;renderDashboard();
         }
         function failDashboard(){
-            dashboardReady=false;dashboardJobs=[];byId('dashboardList').replaceChildren();
+            dashboardReady=false;dashboardJobs=[];byId('dashboardList').replaceChildren();displayBalance({});
             for(const id of ['dashUnpaid','dashReceived','dashFollowUp','dashReady','dashSent','dashPaid'])byId(id).textContent='—';
             byId('dashboardStatus').textContent='Orders could not load. Refresh or contact the lab administrator. Manual invoices are still available.';
             byId('dashboardPage').textContent='';byId('dashboardPrev').disabled=true;byId('dashboardNext').disabled=true;byId('dashboardRefresh').disabled=false;
@@ -522,7 +534,7 @@
             for(const job of matches.slice(dashboardPage*pageSize,(dashboardPage+1)*pageSize)){
                 const li=document.createElement('li'),info=document.createElement('div'),ticket=document.createElement('span'),project=document.createElement('span'),state=document.createElement('div'),label=document.createElement('span'),quantity=document.createElement('span'),button=document.createElement('button');
                 ticket.className='dash-ticket';ticket.textContent=job.id;project.className='dash-project';project.textContent=job.project||'Unnamed project';info.append(ticket,project);const date=document.createElement('span');date.className='dash-quantity';const timing=orderDateInfo(job.orderTimestamp);date.textContent=timing.label+(timing.age?' · '+timing.age:'');info.append(date);
-                label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);
+                label.className='dash-stage';label.textContent=dashStage(job);quantity.className='dash-quantity';quantity.textContent=Number.isInteger(job.quantity)?'Qty '+job.quantity:'Quantity not recorded';state.append(label,quantity);if(dashStage(job)==='Invoice sent'){const invoice=document.createElement('span');invoice.className='dash-quantity';invoice.textContent=Number.isSafeInteger(job.invoiceAmountCents)?'Invoiced '+balanceCurrency.format(job.invoiceAmountCents/100):'Invoice amount not recorded';state.append(invoice);}
                 button.type='button';button.className='btn btn--secondary';button.textContent=dashStage(job)==='Invoice sent'?'Review invoice':'Prepare invoice';button.setAttribute('aria-label',button.textContent+' for '+job.id);button.addEventListener('click',()=>{
                     if(!availableQueueJobs.has(job.id))return;
                     byId('queueOrder').value=job.id;byId('loadQueueOrder').disabled=false;

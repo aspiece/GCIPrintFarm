@@ -75,11 +75,52 @@ function unpaidFromRows_(pairs,projects,quantities=[],timestamps=[]) {
   rows.filter(x=>counts.get(x.id)===1).forEach(x=>{summary[Object.prototype.hasOwnProperty.call(keys,x.status.toLowerCase())?keys[x.status.toLowerCase()]:'followUp']++;});
   return {jobs,summary,ambiguousIds:Array.from(counts.values()).filter(n=>n>1).length};
 }
+// Only app-recorded sent invoice amounts are used; never include payment receipt IDs,
+ // customer contact details or the operator identity in the balance response.
+function invoiceCents_(value){
+  const raw=String(value??'').trim();
+  if(!/^\d+(?:\.\d{1,2})?$/.test(raw))return null;
+  const number=Number(raw),cents=Math.round(number*100);
+  return number>0&&number<=100000&&Number.isSafeInteger(cents)?cents:null;
+}
+function attachInvoiceBalances_(c,result){
+  const sent=result.jobs.filter(x=>x.status.toLowerCase()==='invoice sent');
+  const summary={knownCents:0,knownCount:0,unknownCount:sent.length,available:true};
+  result.invoiceBalances=summary;
+  if(!sent.length)return result;
+  sent.forEach(x=>x.invoiceAmountCents=null);
+  if(c.mode==='TEST')return result;
+  try{
+    if(!c.auditId||c.auditId===c.id)throw Error('Audit unavailable.');
+    const ranges=['Events!B1:D','Events!F1:G','Events!I1:I','Events!K1:K'];
+    const response=Sheets.Spreadsheets.Values.batchGet(c.auditId,{ranges,majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE'});
+    const cells=response.valueRanges||[],v=i=>cells[i]?.values||[];
+    if(cells.length!==4||v(0)[0]?.join('|')!=='Event ID|Event|Ticket'||v(1)[0]?.join('|')!=='Previous status|New status'||v(2)[0]?.[0]!=='Invoice/verified amount USD'||v(3)[0]?.[0]!=='Outcome')throw Error('Audit header mismatch.');
+    if(v(0).length>50001)throw Error('Audit exceeds review limit.');
+    const wanted=new Set(sent.map(x=>x.id)), pending=new Map(),latest=new Map();
+    for(let i=1;i<v(0).length;i++){
+      const [eventId,event,ticket]=v(0)[i]||[], [previous,next]=v(1)[i]||[];
+      if(!wanted.has(ticket)||next!=='Invoice sent'||previous===next)continue;
+      const cents=invoiceCents_(v(2)[i]?.[0]),outcome=v(3)[i]?.[0];
+      if(event==='Edit requested'){
+        latest.delete(ticket);
+        pending.set(ticket,{eventId,cents});
+      } else if(event==='Edit applied'){
+        const request=pending.get(ticket);
+        if(request&&request.eventId===eventId&&request.cents===cents&&cents!==null&&outcome==='Saved')latest.set(ticket,cents);
+        else latest.delete(ticket);
+        pending.delete(ticket);
+      } else if(event==='Edit failed'){latest.delete(ticket);pending.delete(ticket);}
+    }
+    sent.forEach(job=>{const cents=latest.get(job.id);if(Number.isSafeInteger(cents)){job.invoiceAmountCents=cents;summary.knownCents+=cents;summary.knownCount++;summary.unknownCount--;}});
+  } catch(e){summary.available=false;}
+  return result;
+}
 function listUnpaidOrders() {
   const c=config_();requireOperator_(c);
-  if(c.mode==='TEST')return unpaidFromRows_(
+  if(c.mode==='TEST')return attachInvoiceBalances_(c,unpaidFromRows_(
       [['PF-99-001','Paid'],['PF-99-002','Submitted'],['PF-99-003','Complete'],['PF-99-004',''],['PF-99-005','Waiting'],['PF-99-005','Paid'],['PF-99-006','Cancelled']],
-      [['Demo','Paid sample'],['Demo','Cable organizer'],['Demo','Completed print, not paid'],['Demo','Unknown status'],['Demo','Duplicate A'],['Demo','Duplicate B'],['Demo','Cancelled order']], [[1],[2],[3],[],[],[],[1]], [['2026-12-20T14:30:00Z'],['2026-12-24T15:30:00Z'],['2026-12-25T16:30:00Z'],[],[],[],[]]);
+      [['Demo','Paid sample'],['Demo','Cable organizer'],['Demo','Completed print, not paid'],['Demo','Unknown status'],['Demo','Duplicate A'],['Demo','Duplicate B'],['Demo','Cancelled order']], [[1],[2],[3],[],[],[],[1]], [['2026-12-20T14:30:00Z'],['2026-12-24T15:30:00Z'],['2026-12-25T16:30:00Z'],[],[],[],[]]));
   if(!c.id)throw new Error('Order source is not configured.');
   // Read only non-contact order fields for the school dashboard.
   const ranges=['Submissions!B1:C','Submissions!I1:J','Submissions!U1:U','Submissions!A1:A'];
@@ -92,7 +133,7 @@ function listUnpaidOrders() {
   const pairs=left.slice(1);
   if(pairs.length>10000)throw new Error('Order source exceeds the configured scan limit.');
   const projects=pairs.map((_,i)=>right[i+1]||[]);
-  return unpaidFromRows_(pairs,projects,pairs.map((_,i)=>quantities[i+1]||[]),pairs.map((_,i)=>timestamps[i+1]||[]));
+  return attachInvoiceBalances_(c,unpaidFromRows_(pairs,projects,pairs.map((_,i)=>quantities[i+1]||[]),pairs.map((_,i)=>timestamps[i+1]||[])));
 }
 
 /** Retrieve a selected order's customer details only for explicit approved school operators.
